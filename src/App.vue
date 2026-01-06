@@ -7,7 +7,11 @@ const name = ref("");
 
 async function greet() {
   // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-  greetMsg.value = await invoke("greet", { name: name.value });
+  try {
+    greetMsg.value = await invoke("scrap", { name: name.value });
+  } catch (error) {
+    console.error(error);
+  }
 }
 </script>
 
