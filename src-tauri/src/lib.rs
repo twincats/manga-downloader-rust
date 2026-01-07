@@ -189,51 +189,85 @@ async fn wait_for_content_ready_cfg(
     Ok(false)
 }
 
-/// Tunggu hingga selector DOM tersedia dengan polling sederhana
-async fn wait_for_selector(
+/// Tunggu render stabil tanpa mengetahui komponen spesifik: kombinasi
+/// - Tidak ada mutasi DOM atau layout shift selama idle_window_ms
+/// - Viewport memiliki konten (teks minimal atau gambar/canvas loaded)
+async fn wait_for_render_stable(
     start: &Instant,
     page: &chromiumoxide::Page,
-    selector: &str,
-    timeout_ms: u64,
-    poll_ms: u64,
+    idle_window_ms: u64,
+    overall_timeout_ms: u64,
+    min_text_length: usize,
 ) -> Result<bool, String> {
-    log_with_timer(start, &format!("Menunggu selector muncul: {}", selector));
-    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_millis(timeout_ms);
+    log_with_timer(start, &format!(
+        "Menunggu render stabil (idle={}ms, timeout={}ms)",
+        idle_window_ms, overall_timeout_ms
+    ));
+
+    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_millis(overall_timeout_ms);
+    let idle_ms_str = idle_window_ms.to_string();
+    let min_text_str = min_text_length.to_string();
+
+    // Script idempotent: membuat observer sekali, lalu setiap evaluasi memeriksa kondisi stabil
+    let js = format!(r#"(() => {{
+      if (!window.__renderStable) {{
+        window.__renderStable = {{ lastChange: performance.now(), layoutShifts: 0 }};
+        const markChange = () => {{ window.__renderStable.lastChange = performance.now(); }};
+        try {{
+          const mo = new MutationObserver(markChange);
+          mo.observe(document.documentElement, {{ subtree: true, childList: true, attributes: true }});
+        }} catch (e) {{}}
+        try {{
+          new PerformanceObserver((list) => {{
+            for (const entry of list.getEntries()) {{
+              if (!entry.hadRecentInput) {{
+                window.__renderStable.layoutShifts += (entry.value || 1);
+                window.__renderStable.lastChange = performance.now();
+              }}
+            }}
+          }}).observe({{ type: 'layout-shift', buffered: true }});
+        }} catch (e) {{}}
+      }}
+      const now = performance.now();
+      const idleWindow = {idle_ms};
+      const stableByTime = (now - window.__renderStable.lastChange) >= idleWindow;
+      const textLen = ((document.body?.innerText) || '').trim().length;
+      const textReady = textLen >= {min_text};
+      const imgReady = Array.from(document.images).some(img => img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
+      const canvasReady = !!document.querySelector('canvas');
+      const viewportHasContent = Boolean(textReady || imgReady || canvasReady);
+      return Boolean(stableByTime && viewportHasContent);
+    }})()"#,
+      idle_ms = idle_ms_str,
+      min_text = min_text_str,
+    );
 
     while tokio::time::Instant::now() < deadline {
-        // Evaluasi JS: apakah selector ada di DOM
-        let js = format!(
-            "(() => Boolean(document.querySelector('{selector}')))()",
-            selector = selector.replace("'", "\\'")
-        );
-
-        match page.evaluate(js).await {
+        match page.evaluate(js.clone()).await {
             Ok(result) => {
-                // Ambil nilai boolean dari EvaluationResult melalui accessor value()
-                let is_present = result
+                let ready = result
                     .value()
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
-                if is_present {
-                    log_with_timer(start, &format!("Selector ditemukan: {}", selector));
+                if ready {
+                    log_with_timer(start, "Render stabil terdeteksi");
                     return Ok(true);
                 }
             }
             Err(e) => {
-                // Jika evaluate gagal, log dan lanjutkan polling
-                eprintln!("[{:6.2}s] evaluate error: {:?}", start.elapsed().as_secs_f64(), e);
+                eprintln!(
+                    "[{:6.2}s] evaluate render_stable error: {:?}",
+                    start.elapsed().as_secs_f64(),
+                    e
+                );
             }
         }
-
-        tokio::time::sleep(tokio::time::Duration::from_millis(poll_ms)).await;
+        tokio::time::sleep(tokio::time::Duration::from_millis(150)).await;
     }
-
-    log_with_timer(start, &format!(
-        "Timeout menunggu selector: {} dalam {}ms",
-        selector, timeout_ms
-    ));
+    log_with_timer(start, "Timeout menunggu render stabil");
     Ok(false)
 }
+
 
 /// Tunggu network idle: tidak ada request baru untuk window tertentu hingga timeout
 async fn wait_for_network_idle(
@@ -317,22 +351,20 @@ async fn setup_browser(start: &Instant) -> Result<(Browser, JoinHandle<()>), Str
     // Handler HARUS aktif sebelum operasi browser dilakukan
     log_with_timer(start, "Spawning browser handler...");
     let handler_handle = tokio::spawn(async move {
-        // Handler tidak punya akses ke start timer, jadi tidak log di sini
+        // Handler harus tetap hidup selama browser aktif
         while let Some(event) = handler.next().await {
             match event {
                 Ok(_) => {
-                    // Lanjutkan memproses browser events - ini penting!
+                    // Memproses browser events
                 }
                 Err(e) => {
-                    // Beberapa parsing error adalah normal (misalnya unknown message types)
-                    // Hanya log, jangan break - handler harus tetap berjalan
-                    let error_str = format!("{:?}", e);
-                    if !error_str.contains("data did not match any variant") {
-                        // Hanya break pada error serius, bukan parsing errors
-                        eprintln!("Browser handler error: {:?}", e);
-                        break;
+                    // Jangan pernah break; log dan lanjutkan agar handler tetap hidup
+                    let err_str = format!("{:?}", e);
+                    if err_str.contains("data did not match any variant of untagged enum Message") {
+                        // Suppress total pesan Serde spesifik ini karena tidak berpengaruh ke operasi
+                        continue;
                     }
-                    // Lanjutkan untuk parsing errors - biasanya tidak berbahaya
+                    eprintln!("Browser handler warning: {}", err_str);
                 }
             }
         }
@@ -340,7 +372,8 @@ async fn setup_browser(start: &Instant) -> Result<(Browser, JoinHandle<()>), Str
 
     // Tunggu handler untuk start dan siap - beri waktu untuk inisialisasi
     log_with_timer(start, "Menunggu handler siap...");
-    tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
+    // Tambah jeda sedikit lebih lama untuk memastikan koneksi WS stabil
+    tokio::time::sleep(tokio::time::Duration::from_millis(1200)).await;
     log_with_timer(start, "Handler siap");
 
     Ok((browser, handler_handle))
@@ -376,24 +409,60 @@ async fn scrap(name: &str, wait_config: Option<String>) -> Result<String, String
         // Lakukan proses scraping
         log_with_timer(&start, &format!("Membuka halaman: {}", name));
         
-        // Tambahkan timeout untuk new_page() karena bisa hang
-        let page_result = tokio::time::timeout(
-            tokio::time::Duration::from_secs(30),
+        // Retry bertahap untuk new_page(): coba timeout lebih pendek dulu, lalu ulangi
+        log_with_timer(&start, "Membuka halaman (percobaan 1, timeout 12s)...");
+        let attempt1 = tokio::time::timeout(
+            tokio::time::Duration::from_secs(12),
             browser.new_page(name)
         ).await;
-        
-        let page = match page_result {
+
+        let page = match attempt1 {
             Ok(Ok(page)) => {
-                log_with_timer(&start, "Halaman berhasil dibuka");
+                log_with_timer(&start, "Halaman berhasil dibuka (percobaan 1)");
                 page
             }
             Ok(Err(e)) => {
-                log_with_timer(&start, &format!("ERROR: Failed to create new page: {:?}", e));
-                return Err(format!("Failed to create new page: {}", e));
+                log_with_timer(&start, &format!("Percobaan 1 gagal: {:?}", e));
+                // Lanjutkan ke percobaan 2
+                log_with_timer(&start, "Percobaan 2 setelah jeda singkat...");
+                tokio::time::sleep(tokio::time::Duration::from_millis(1500)).await;
+                match tokio::time::timeout(
+                    tokio::time::Duration::from_secs(25),
+                    browser.new_page(name)
+                ).await {
+                    Ok(Ok(page2)) => {
+                        log_with_timer(&start, "Halaman berhasil dibuka (percobaan 2)");
+                        page2
+                    }
+                    Ok(Err(e2)) => {
+                        log_with_timer(&start, &format!("ERROR: Failed to create new page (percobaan 2): {:?}", e2));
+                        return Err(format!("Failed to create new page: {}", e2));
+                    }
+                    Err(_) => {
+                        log_with_timer(&start, "TIMEOUT: new_page() tidak selesai dalam 25 detik pada percobaan 2.");
+                        return Err("Timeout: new_page() tidak selesai dalam 25 detik pada percobaan 2.".to_string());
+                    }
+                }
             }
             Err(_) => {
-                log_with_timer(&start, "TIMEOUT: new_page() tidak selesai dalam 30 detik. Browser mungkin hang atau website terlalu lambat.");
-                return Err("Timeout: new_page() tidak selesai dalam 30 detik. Browser mungkin hang atau website terlalu lambat.".to_string());
+                log_with_timer(&start, "Percobaan 1 timeout. Coba lagi dengan timeout 25s...");
+                match tokio::time::timeout(
+                    tokio::time::Duration::from_secs(25),
+                    browser.new_page(name)
+                ).await {
+                    Ok(Ok(page2)) => {
+                        log_with_timer(&start, "Halaman berhasil dibuka (percobaan 2)");
+                        page2
+                    }
+                    Ok(Err(e2)) => {
+                        log_with_timer(&start, &format!("ERROR: Failed to create new page (percobaan 2): {:?}", e2));
+                        return Err(format!("Failed to create new page: {}", e2));
+                    }
+                    Err(_) => {
+                        log_with_timer(&start, "TIMEOUT: new_page() tidak selesai dalam 25 detik pada percobaan 2.");
+                        return Err("Timeout: new_page() tidak selesai dalam 25 detik pada percobaan 2.".to_string());
+                    }
+                }
             }
         };
         
@@ -433,7 +502,11 @@ async fn scrap(name: &str, wait_config: Option<String>) -> Result<String, String
             None => None,
         };
 
-        let content_ready = if let Some(cfg) = &cfg_opt {
+        // 0) Coba render stabil generik tanpa mengetahui komponen (MutationObserver + PerformanceObserver)
+        let min_text_len = if let Some(cfg) = &cfg_opt { cfg.min_text_length.unwrap_or(80) } else { 80 };
+        let render_stable = wait_for_render_stable(&start, &page, 700, 5_000, min_text_len).await?;
+
+        let content_ready = if render_stable { true } else if let Some(cfg) = &cfg_opt {
             wait_for_content_ready_cfg(&start, &page, cfg).await?
         } else {
             wait_for_content_ready(&start, &page, 4_000, 150).await?
