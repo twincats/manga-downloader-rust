@@ -20,6 +20,10 @@ pub struct WaitConfig {
     timeout_ms: Option<u64>,
     /// Interval polling (ms)
     poll_ms: Option<u64>,
+    skip_waits: Option<bool>,
+    skip_render_stable: Option<bool>,
+    skip_navigation_wait: Option<bool>,
+    navigation_timeout_ms: Option<u64>,
 }
 
 impl WaitConfig {
@@ -45,7 +49,27 @@ impl WaitConfig {
             require_image_loaded: Some(self.require_image_loaded.unwrap_or(true)),
             timeout_ms: Some(self.timeout_ms.unwrap_or(4_000)),
             poll_ms: Some(self.poll_ms.unwrap_or(150)),
+            skip_waits: Some(self.skip_waits.unwrap_or(false)),
+            skip_render_stable: Some(self.skip_render_stable.unwrap_or(false)),
+            skip_navigation_wait: Some(self.skip_navigation_wait.unwrap_or(false)),
+            navigation_timeout_ms: Some(self.navigation_timeout_ms.unwrap_or(15_000)),
         }
+    }
+
+    pub fn skip_waits(&self) -> bool {
+        self.skip_waits.unwrap_or(false)
+    }
+
+    pub fn skip_render_stable(&self) -> bool {
+        self.skip_render_stable.unwrap_or(false)
+    }
+
+    pub fn skip_navigation_wait(&self) -> bool {
+        self.skip_navigation_wait.unwrap_or(false)
+    }
+
+    pub fn navigation_timeout_ms(&self) -> u64 {
+        self.navigation_timeout_ms.unwrap_or(15_000)
     }
 }
 
@@ -403,18 +427,45 @@ pub async fn cleanup_browser(
 }
 
 /// Helper: buka halaman dengan retry bertahap
+/// Mencoba menggunakan halaman yang sudah ada (existing tab) terlebih dahulu untuk performa,
+/// baru membuat halaman baru jika tidak ada.
 pub async fn new_page_with_retry(
     start: &Instant,
     browser: &Browser,
     url: &str,
 ) -> Result<Page, String> {
-    log_with_timer(start, "Membuka halaman (percobaan 1, timeout 12s)...");
+    // 1. Coba gunakan halaman yang sudah ada (biasanya tab 'about:blank' saat browser launch)
+    // Ini lebih cepat daripada membuat target baru.
+    log_with_timer(start, "Mengecek halaman yang tersedia...");
+    if let Ok(pages) = browser.pages().await {
+        if let Some(page) = pages.first() {
+            log_with_timer(
+                start,
+                "Menggunakan halaman yang sudah ada (reuse existing tab)",
+            );
+            if let Err(e) = page.goto(url).await {
+                log_with_timer(
+                    start,
+                    &format!(
+                        "Gagal navigasi di existing page: {:?}, mencoba buat page baru...",
+                        e
+                    ),
+                );
+                // Fallthrough ke logika new_page di bawah
+            } else {
+                return Ok(page.clone());
+            }
+        }
+    }
+
+    // 2. Jika tidak ada existing page atau gagal, buat page baru dengan retry
+    log_with_timer(start, "Membuka halaman baru (percobaan 1, timeout 12s)...");
     let attempt1 =
         tokio::time::timeout(tokio::time::Duration::from_secs(12), browser.new_page(url)).await;
 
     match attempt1 {
         Ok(Ok(page)) => {
-            log_with_timer(start, "Halaman berhasil dibuka (percobaan 1)");
+            log_with_timer(start, "Halaman baru berhasil dibuka (percobaan 1)");
             Ok(page)
         }
         Ok(Err(e)) => {
@@ -425,7 +476,7 @@ pub async fn new_page_with_retry(
                 .await
             {
                 Ok(Ok(page2)) => {
-                    log_with_timer(start, "Halaman berhasil dibuka (percobaan 2)");
+                    log_with_timer(start, "Halaman baru berhasil dibuka (percobaan 2)");
                     Ok(page2)
                 }
                 Ok(Err(e2)) => {
@@ -456,7 +507,7 @@ pub async fn new_page_with_retry(
                 .await
             {
                 Ok(Ok(page2)) => {
-                    log_with_timer(start, "Halaman berhasil dibuka (percobaan 2)");
+                    log_with_timer(start, "Halaman baru berhasil dibuka (percobaan 2)");
                     Ok(page2)
                 }
                 Ok(Err(e2)) => {
@@ -487,13 +538,23 @@ pub async fn wait_until_content_ready_flow(
     page: &Page,
     cfg_opt: Option<WaitConfig>,
 ) -> Result<(), String> {
+    if cfg_opt.as_ref().is_some_and(|cfg| cfg.skip_waits()) {
+        return Ok(());
+    }
+
     // 0) Render stabil generik (MutationObserver + PerformanceObserver) terlebih dahulu
     let min_text_len = if let Some(cfg) = &cfg_opt {
         cfg.min_text_length.unwrap_or(80)
     } else {
         80
     };
-    let render_stable = wait_for_render_stable(start, page, 700, 5_000, min_text_len).await?;
+    let skip_render_stable = cfg_opt.as_ref().is_some_and(|cfg| cfg.skip_render_stable());
+
+    let render_stable = if skip_render_stable {
+        false
+    } else {
+        wait_for_render_stable(start, page, 700, 5_000, min_text_len).await?
+    };
 
     // 1) Jika belum stabil, atau sebagai konfirmasi, cek readiness konten
     let content_ready = if render_stable {
