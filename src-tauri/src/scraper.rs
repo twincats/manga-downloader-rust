@@ -797,4 +797,24 @@ impl<'a> ElementQuery<'a> {
             .attribute(name)
             .await?)
     }
+
+    #[allow(dead_code)]
+    pub async fn text_or_attr(
+        &self,
+        text_selector: &str,
+        attr_selector: &str,
+        attr_name: &str,
+    ) -> String {
+        if let Ok(text) = self.text(text_selector).await {
+            if !text.is_empty() {
+                return text;
+            }
+        }
+
+        if let Ok(Some(attr)) = self.attr(attr_selector, attr_name).await {
+            return attr;
+        }
+
+        String::new()
+    }
 }
