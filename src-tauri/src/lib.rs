@@ -3,7 +3,7 @@ mod scraper;
 mod utils;
 
 use crate::error::command::CommandError;
-use crate::scraper::{browser_scrape, DomQuery, ElementQuery};
+use crate::scraper::{browser_scrape, DomQuery, ElementQuery, WaitConfig};
 use crate::utils::{log_with_timer, set_log_enabled};
 use std::time::Instant;
 
@@ -20,7 +20,7 @@ fn set_logging(enabled: bool) {
 }
 
 #[tauri::command]
-async fn scrap(name: &str, wait_config: Option<String>) -> Result<String, CommandError> {
+async fn scrap(name: &str, wait_config: Option<WaitConfig>) -> Result<String, CommandError> {
     let url = name.to_string();
     browser_scrape(url.clone(), wait_config, |page| async move {
         let dom = DomQuery::new(&page);

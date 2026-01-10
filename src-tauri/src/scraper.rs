@@ -592,7 +592,7 @@ pub async fn wait_until_content_ready_flow(
 
 pub async fn browser_scrape<F, Fut>(
     url: String,
-    wait_config: Option<String>,
+    wait_config: Option<WaitConfig>,
     scrape_func: F,
 ) -> anyhow::Result<String>
 where
@@ -614,7 +614,7 @@ where
 
         log_with_timer(&start, "Menunggu navigasi...");
 
-        let cfg_opt: Option<WaitConfig> = parse_wait_config(wait_config, &start);
+        let cfg_opt: Option<WaitConfig> = wait_config.map(|cfg| cfg.with_defaults());
         let skip_navigation_wait = cfg_opt
             .as_ref()
             .is_some_and(|cfg| cfg.skip_navigation_wait());

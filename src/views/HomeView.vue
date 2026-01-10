@@ -23,6 +23,20 @@
 import { ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 
+// Definisi interface yang match dengan struct Rust WaitConfig
+interface WaitConfig {
+  container_selectors?: string[]
+  content_selectors?: string[]
+  min_text_length?: number
+  require_image_loaded?: boolean
+  timeout_ms?: number
+  poll_ms?: number
+  skip_waits?: boolean
+  skip_render_stable?: boolean
+  skip_navigation_wait?: boolean
+  navigation_timeout_ms?: number
+}
+
 const scrapResult = ref('')
 const url = ref('')
 const isLoading = ref(false)
@@ -34,7 +48,18 @@ async function scrap() {
   scrapResult.value = ''
 
   try {
-    scrapResult.value = await invoke('scrap', { name: url.value })
+    // Type-safe configuration
+    const config: WaitConfig = {
+      skip_waits: false,
+    }
+
+    // Perhatikan key di sini: "waitConfig" di JS harus match dengan "wait_config" di Rust (snake_case di Rust -> camelCase di JS conversion by Tauri)
+    // Tauri secara default mengkonversi snake_case arguments di Rust command menjadi camelCase di JS invocation.
+    // Jadi argument `wait_config` di Rust menjadi `waitConfig` di JS.
+    scrapResult.value = await invoke('scrap', {
+      name: url.value,
+      waitConfig: config,
+    })
   } catch (error) {
     console.error(error)
     scrapResult.value = `Error: ${JSON.stringify(error)}`
