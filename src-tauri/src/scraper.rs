@@ -741,6 +741,7 @@ impl<'a> DomQuery<'a> {
     }
 
     // attribute value
+    #[allow(dead_code)]
     pub async fn attr(&self, el: &Element, name: &str) -> anyhow::Result<Option<String>> {
         Ok(el.attribute(name).await?)
     }
@@ -750,10 +751,12 @@ impl<'a> DomQuery<'a> {
     ========================== */
 
     // find child from parent element
+    #[allow(dead_code)]
     pub async fn child(&self, el: &Element, selector: &str) -> anyhow::Result<Element> {
         Ok(el.find_element(selector).await?)
     }
 
+    #[allow(dead_code)]
     pub async fn children(&self, el: &Element, selector: &str) -> anyhow::Result<Vec<Element>> {
         Ok(el.find_elements(selector).await?)
     }
@@ -768,6 +771,7 @@ impl<'a> ElementQuery<'a> {
         Self { el }
     }
 
+    #[allow(dead_code)]
     pub async fn first(&self, selector: &str) -> anyhow::Result<Element> {
         Ok(self.el.find_element(selector).await?)
     }
@@ -784,6 +788,7 @@ impl<'a> ElementQuery<'a> {
             .to_string())
     }
 
+    #[allow(dead_code)]
     pub async fn attr(&self, selector: &str, name: &str) -> anyhow::Result<Option<String>> {
         Ok(self
             .el
