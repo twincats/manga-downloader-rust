@@ -1,31 +1,8 @@
-<script setup lang="ts">
-import { ref } from 'vue'
-import { invoke } from '@tauri-apps/api/core'
-
-const greetMsg = ref('')
-const name = ref('')
-
-async function greet() {
-  // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-  try {
-    greetMsg.value = await invoke('scrap', { name: name.value })
-  } catch (error) {
-    console.error(error)
-  }
-}
-</script>
+<script setup lang="ts"></script>
 
 <template>
   <main class="container">
-    <h1>Welcome to Tauri + Vue</h1>
-
-    <p>SERVER URL</p>
-
-    <form class="row" @submit.prevent="greet">
-      <input id="greet-input" v-model="name" placeholder="Enter a name..." />
-      <button type="submit">GO</button>
-    </form>
-    <p>{{ greetMsg }}</p>
+    <router-view></router-view>
   </main>
 </template>
 
