@@ -1,0 +1,47 @@
+use crate::error::domain::ChapterError;
+use serde::Serialize;
+use tracing::error;
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "code", content = "message")]
+pub enum CommandError {
+    IO(String),
+    NETWORK(String),
+    BROWSER(String),
+    VALIDATION(String),
+    INTERNAL(String),
+}
+
+impl From<anyhow::Error> for CommandError {
+    fn from(err: anyhow::Error) -> Self {
+        // logging detail (tidak bocor ke frontend)
+        error!(error = ?err, "command failed");
+
+        // mapping terkontrol
+        if let Some(e) = err.downcast_ref::<ChapterError>() {
+            match e {
+                ChapterError::NotFound => CommandError::VALIDATION("Chapter not found".into()),
+                ChapterError::InvalidFormat => {
+                    CommandError::VALIDATION("Invalid chapter format".into())
+                }
+            }
+        } else if err.is::<std::io::Error>() {
+            CommandError::IO("File system error".into())
+        } else {
+            // Heuristic string matching for errors from scraper (since we use anyhow! strings there)
+            let err_str = err.to_string();
+            if err_str.contains("Failed to launch browser") {
+                return CommandError::BROWSER(
+                    "Gagal membuka browser. Pastikan Chrome/Edge terinstall.".into(),
+                );
+            }
+            if err_str.contains("Timeout") || err_str.contains("Navigation timeout") {
+                return CommandError::NETWORK(
+                    "Koneksi timeout atau website terlalu lambat.".into(),
+                );
+            }
+
+            CommandError::INTERNAL("Internal error".into())
+        }
+    }
+}

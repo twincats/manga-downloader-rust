@@ -98,7 +98,7 @@ async fn wait_for_content_ready(
     page: &Page,
     timeout_ms: u64,
     poll_ms: u64,
-) -> Result<bool, String> {
+) -> anyhow::Result<bool> {
     log_with_timer(
         start,
         &format!(
@@ -153,7 +153,7 @@ async fn wait_for_content_ready_cfg(
     start: &Instant,
     page: &Page,
     cfg: &WaitConfig,
-) -> Result<bool, String> {
+) -> anyhow::Result<bool> {
     let cfg = cfg.clone().with_defaults();
     let timeout_ms = cfg.timeout_ms.unwrap();
     let poll_ms = cfg.poll_ms.unwrap();
@@ -228,7 +228,7 @@ async fn wait_for_render_stable(
     idle_window_ms: u64,
     overall_timeout_ms: u64,
     min_text_length: usize,
-) -> Result<bool, String> {
+) -> anyhow::Result<bool> {
     log_with_timer(
         start,
         &format!(
@@ -305,7 +305,7 @@ async fn wait_for_network_idle(
     page: &Page,
     idle_window_ms: u64,
     overall_timeout_ms: u64,
-) -> Result<bool, String> {
+) -> anyhow::Result<bool> {
     log_with_timer(
         start,
         &format!(
@@ -361,11 +361,11 @@ async fn wait_for_network_idle(
 }
 
 /// Setup browser dan handler untuk scraping
-pub async fn setup_browser(start: &Instant) -> Result<(Browser, JoinHandle<()>), String> {
+pub async fn setup_browser(start: &Instant) -> anyhow::Result<(Browser, JoinHandle<()>)> {
     // Build browser config dalam headless mode
     let config = BrowserConfig::builder()
         .build()
-        .map_err(|e| format!("Failed to build browser config: {}", e))?;
+        .map_err(|e| anyhow::anyhow!("Failed to build browser config: {}", e))?;
 
     // Launch browser
     log_with_timer(start, "Launching browser...");
@@ -374,9 +374,9 @@ pub async fn setup_browser(start: &Instant) -> Result<(Browser, JoinHandle<()>),
         .map_err(|e| {
             let error_str = format!("{:?}", e);
             if error_str.contains("exited with status") {
-                format!("Failed to launch browser: {}\n\nPastikan Chrome atau Edge terinstall dan coba jalankan sebagai Administrator", e)
+                anyhow::anyhow!("Failed to launch browser: {}\n\nPastikan Chrome atau Edge terinstall dan coba jalankan sebagai Administrator", e)
             } else {
-                format!("Failed to launch browser: {}", e)
+                anyhow::anyhow!("Failed to launch browser: {}", e)
             }
         })?;
     log_with_timer(start, "Browser berhasil diluncurkan");
@@ -412,12 +412,12 @@ pub async fn cleanup_browser(
     start: &Instant,
     mut browser: Browser,
     handler_handle: JoinHandle<()>,
-) -> Result<(), String> {
+) -> anyhow::Result<()> {
     log_with_timer(start, "Menutup browser...");
     browser
         .close()
         .await
-        .map_err(|e| format!("Failed to close browser: {}", e))?;
+        .map_err(|e| anyhow::anyhow!("Failed to close browser: {}", e))?;
 
     tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
 
@@ -434,7 +434,7 @@ pub async fn new_page_with_retry(
     start: &Instant,
     browser: &Browser,
     url: &str,
-) -> Result<Page, String> {
+) -> anyhow::Result<Page> {
     // 1. Coba gunakan halaman yang sudah ada (biasanya tab 'about:blank' saat browser launch)
     // Ini lebih cepat daripada membuat target baru.
     log_with_timer(start, "Mengecek halaman yang tersedia...");
@@ -485,17 +485,16 @@ pub async fn new_page_with_retry(
                         start,
                         &format!("ERROR: Failed to create new page (percobaan 2): {:?}", e2),
                     );
-                    Err(format!("Failed to create new page: {}", e2))
+                    Err(anyhow::anyhow!("Failed to create new page: {}", e2))
                 }
                 Err(_) => {
                     log_with_timer(
                         start,
                         "TIMEOUT: new_page() tidak selesai dalam 25 detik pada percobaan 2.",
                     );
-                    Err(
+                    Err(anyhow::anyhow!(
                         "Timeout: new_page() tidak selesai dalam 25 detik pada percobaan 2."
-                            .to_string(),
-                    )
+                    ))
                 }
             }
         }
@@ -516,17 +515,16 @@ pub async fn new_page_with_retry(
                         start,
                         &format!("ERROR: Failed to create new page (percobaan 2): {:?}", e2),
                     );
-                    Err(format!("Failed to create new page: {}", e2))
+                    Err(anyhow::anyhow!("Failed to create new page: {}", e2))
                 }
                 Err(_) => {
                     log_with_timer(
                         start,
                         "TIMEOUT: new_page() tidak selesai dalam 25 detik pada percobaan 2.",
                     );
-                    Err(
+                    Err(anyhow::anyhow!(
                         "Timeout: new_page() tidak selesai dalam 25 detik pada percobaan 2."
-                            .to_string(),
-                    )
+                    ))
                 }
             }
         }
@@ -538,7 +536,7 @@ pub async fn wait_until_content_ready_flow(
     start: &Instant,
     page: &Page,
     cfg_opt: Option<WaitConfig>,
-) -> Result<(), String> {
+) -> anyhow::Result<()> {
     if cfg_opt.as_ref().is_some_and(|cfg| cfg.skip_waits()) {
         return Ok(());
     }
@@ -596,10 +594,10 @@ pub async fn browser_scrape<F, Fut>(
     url: String,
     wait_config: Option<String>,
     scrape_func: F,
-) -> Result<String, String>
+) -> anyhow::Result<String>
 where
     F: FnOnce(Page) -> Fut,
-    Fut: Future<Output = Result<String, String>>,
+    Fut: Future<Output = anyhow::Result<String>>,
 {
     let start = Instant::now();
     log_with_timer(&start, &format!("=== Memulai scraping: {} ===", url));

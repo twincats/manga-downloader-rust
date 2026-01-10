@@ -1,6 +1,8 @@
+mod error;
 mod scraper;
 mod utils;
 
+use crate::error::command::CommandError;
 use crate::scraper::{browser_scrape, DomQuery, ElementQuery};
 use crate::utils::{log_with_timer, set_log_enabled};
 use std::time::Instant;
@@ -18,7 +20,7 @@ fn set_logging(enabled: bool) {
 }
 
 #[tauri::command]
-async fn scrap(name: &str, wait_config: Option<String>) -> Result<String, String> {
+async fn scrap(name: &str, wait_config: Option<String>) -> Result<String, CommandError> {
     let url = name.to_string();
     browser_scrape(url.clone(), wait_config, |page| async move {
         let dom = DomQuery::new(&page);
@@ -89,7 +91,7 @@ async fn scrap(name: &str, wait_config: Option<String>) -> Result<String, String
             let html = page
                 .content()
                 .await
-                .map_err(|e| format!("Failed to get content: {}", e))?;
+                .map_err(|e| anyhow::anyhow!("Failed to get content: {}", e))?;
              
              // Return error message dalam bentuk string biasa (atau JSON error structure jika mau konsisten)
              // Untuk sekarang return string info seperti sebelumnya agar user tau selector salah
@@ -106,10 +108,10 @@ async fn scrap(name: &str, wait_config: Option<String>) -> Result<String, String
         });
 
         // Return JSON string
-        serde_json::to_string_pretty(&result_json)
-            .map_err(|e| format!("JSON serialization error: {}", e))
+        Ok(serde_json::to_string_pretty(&result_json)?)
     })
     .await
+    .map_err(CommandError::from)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
