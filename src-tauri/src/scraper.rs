@@ -1,5 +1,5 @@
 use crate::utils::log_with_timer;
-use chromiumoxide::{Browser, BrowserConfig, Page};
+use chromiumoxide::{element::Element, Browser, BrowserConfig, Page};
 use futures::StreamExt;
 use serde::Deserialize;
 use std::future::Future;
@@ -703,4 +703,95 @@ where
     }
 
     result
+}
+
+pub struct DomQuery<'a> {
+    page: &'a Page,
+}
+
+impl<'a> DomQuery<'a> {
+    pub fn new(page: &'a Page) -> Self {
+        Self { page }
+    }
+
+    /* =========================
+       ELEMENT FINDING
+    ========================== */
+
+    // first element (CSS)
+    pub async fn first(&self, selector: &str) -> anyhow::Result<Element> {
+        Ok(self.page.find_element(selector).await?)
+    }
+
+    // multiple elements (CSS)
+    pub async fn all(&self, selector: &str) -> anyhow::Result<Vec<Element>> {
+        Ok(self.page.find_elements(selector).await?)
+    }
+
+    /* =========================
+       DATA EXTRACTION
+    ========================== */
+
+    // innerText
+    pub async fn text(&self, el: &Element) -> anyhow::Result<String> {
+        Ok(el
+            .inner_text()
+            .await?
+            .unwrap_or_default()
+            .trim()
+            .to_string())
+    }
+
+    // attribute value
+    pub async fn attr(&self, el: &Element, name: &str) -> anyhow::Result<Option<String>> {
+        Ok(el.attribute(name).await?)
+    }
+
+    /* =========================
+       CHAINING (scoped query)
+    ========================== */
+
+    // find child from parent element
+    pub async fn child(&self, el: &Element, selector: &str) -> anyhow::Result<Element> {
+        Ok(el.find_element(selector).await?)
+    }
+
+    pub async fn children(&self, el: &Element, selector: &str) -> anyhow::Result<Vec<Element>> {
+        Ok(el.find_elements(selector).await?)
+    }
+}
+
+pub struct ElementQuery<'a> {
+    el: &'a Element,
+}
+
+impl<'a> ElementQuery<'a> {
+    pub fn new(el: &'a Element) -> Self {
+        Self { el }
+    }
+
+    pub async fn first(&self, selector: &str) -> anyhow::Result<Element> {
+        Ok(self.el.find_element(selector).await?)
+    }
+
+    pub async fn text(&self, selector: &str) -> anyhow::Result<String> {
+        Ok(self
+            .el
+            .find_element(selector)
+            .await?
+            .inner_text()
+            .await?
+            .unwrap_or_default()
+            .trim()
+            .to_string())
+    }
+
+    pub async fn attr(&self, selector: &str, name: &str) -> anyhow::Result<Option<String>> {
+        Ok(self
+            .el
+            .find_element(selector)
+            .await?
+            .attribute(name)
+            .await?)
+    }
 }

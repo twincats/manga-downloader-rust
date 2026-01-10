@@ -1,7 +1,7 @@
 mod scraper;
 mod utils;
 
-use crate::scraper::browser_scrape;
+use crate::scraper::{browser_scrape, DomQuery, ElementQuery};
 use crate::utils::{log_with_timer, set_log_enabled};
 use std::time::Instant;
 
@@ -21,6 +21,8 @@ fn set_logging(enabled: bool) {
 async fn scrap(name: &str, wait_config: Option<String>) -> Result<String, String> {
     let url = name.to_string();
     browser_scrape(url.clone(), wait_config, |page| async move {
+        let dom = DomQuery::new(&page);
+
         // 1. Cari Title (div[data-slot="card-title"])
         let title_selector = "div[data-slot=\"card-title\"]";
         log_with_timer(
@@ -28,12 +30,11 @@ async fn scrap(name: &str, wait_config: Option<String>) -> Result<String, String
             &format!("Mencari title dengan selector: {}", title_selector),
         );
 
-        let title = match page.find_element(title_selector).await {
-            Ok(element) => match element.inner_text().await {
-                Ok(Some(text)) => {
-                    let clean = text.trim().to_string();
-                    log_with_timer(&Instant::now(), &format!("Title ditemukan: {}", clean));
-                    Some(clean)
+        let title = match dom.first(title_selector).await {
+            Ok(element) => match dom.text(&element).await {
+                Ok(text) => {
+                    log_with_timer(&Instant::now(), &format!("Title ditemukan: {}", text));
+                    Some(text)
                 }
                 _ => None,
             },
@@ -51,26 +52,17 @@ async fn scrap(name: &str, wait_config: Option<String>) -> Result<String, String
         );
 
         let mut chapters = Vec::new();
-        match page.find_elements(container_selector).await {
+        match dom.all(container_selector).await {
             Ok(elements) => {
                 for element in elements {
-                    let chapter_text = match element.find_element("a > p:first-child").await {
-                        Ok(el) => el.inner_text().await.unwrap_or(None).unwrap_or_default(),
-                        Err(_) => String::new(),
-                    };
+                    let el_q = ElementQuery::new(&element);
+                    let chapter_text = el_q.text("a > p:first-child").await.unwrap_or_default();
+                    let time_text = el_q.text("a > p:last-child").await.unwrap_or_default();
 
-                    let time_text = match element.find_element("a > p:last-child").await {
-                        Ok(el) => el.inner_text().await.unwrap_or(None).unwrap_or_default(),
-                        Err(_) => String::new(),
-                    };
-
-                    let clean_chapter = chapter_text.trim().to_string();
-                    let clean_time = time_text.trim().to_string();
-
-                    if !clean_chapter.is_empty() {
+                    if !chapter_text.is_empty() {
                         chapters.push(serde_json::json!({
-                            "chapter": clean_chapter,
-                            "time": clean_time
+                            "chapter": chapter_text,
+                            "time": time_text
                         }));
                     }
                 }
