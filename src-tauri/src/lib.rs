@@ -1,10 +1,12 @@
 mod error;
 mod scraper;
 mod utils;
+mod scrap;
 
 use crate::error::command::CommandError;
 use crate::scraper::{browser_scrape, DomQuery, ElementQuery, WaitConfig};
 use crate::utils::{log_with_timer, set_log_enabled};
+use crate::scrap::{engine::scrape, rules::SiteRule};
 use std::time::Instant;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -114,11 +116,42 @@ async fn scrap(name: &str, wait_config: Option<WaitConfig>) -> Result<String, Co
     .map_err(CommandError::from)
 }
 
+#[tauri::command]
+async fn scrap_by_rules() -> anyhow::Result<String, CommandError> {
+    println!("scrap_by_rules invoked");
+    let site_rule: SiteRule = serde_json::from_str(r#"{
+        "site": "Mangadex Test",
+        "domains": ["api.mangadex.org"],
+        "strategy": "api",
+        "api": {
+            "url": "https://api.mangadex.org/manga/fdf0f2a0-124a-45ea-8e0f-8f4e5eb028a5",
+            "method": "GET",
+            "headers": {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            }
+        },
+        "extract": [
+            {
+                "name": "title",
+                "multiple": false,
+                "type": "json",
+                "path": "$.data.attributes.title.ja-ro"
+            }
+        ]
+    }"#).map_err(|e| CommandError::from(anyhow::anyhow!("JSON Parse Error: {}", e)))?;
+
+    let data = scrape(&site_rule, "one-piece").await
+        .map_err(CommandError::from)?;
+        
+    println!("data : {}", data);
+    Ok(data.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet, scrap, set_logging])
+        .invoke_handler(tauri::generate_handler![greet, scrap, set_logging, scrap_by_rules])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

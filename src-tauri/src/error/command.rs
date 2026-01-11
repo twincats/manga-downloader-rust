@@ -41,7 +41,7 @@ impl From<anyhow::Error> for CommandError {
                 );
             }
 
-            CommandError::INTERNAL("Internal error".into())
+            CommandError::INTERNAL(format!("Internal error: {}", err))
         }
     }
 }
