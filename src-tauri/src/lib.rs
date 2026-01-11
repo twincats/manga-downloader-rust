@@ -135,7 +135,7 @@ async fn scrap_by_rules() -> anyhow::Result<String, CommandError> {
                 "name": "title",
                 "multiple": false,
                 "type": "json",
-                "path": "$.data.attributes.title.ja-ro"
+                "path": "$.data.attributes.altTitles[1].en"
             }
         ]
     }"#).map_err(|e| CommandError::from(anyhow::anyhow!("JSON Parse Error: {}", e)))?;
