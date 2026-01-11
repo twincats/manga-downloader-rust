@@ -6,7 +6,7 @@ mod scrap;
 use crate::error::command::CommandError;
 use crate::scraper::{browser_scrape, DomQuery, ElementQuery, WaitConfig};
 use crate::utils::{log_with_timer, set_log_enabled};
-use crate::scrap::{engine::scrape, rules::SiteRule};
+use crate::scrap::rules::{ApiRequest, ApiStep, ApiWorkflow, ExtractRule, FieldRule, SiteRule, Strategy};
 use std::time::Instant;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -119,30 +119,46 @@ async fn scrap(name: &str, wait_config: Option<WaitConfig>) -> Result<String, Co
 #[tauri::command]
 async fn scrap_by_rules() -> anyhow::Result<String, CommandError> {
     println!("scrap_by_rules invoked");
-    let site_rule: SiteRule = serde_json::from_str(r#"{
-        "site": "Mangadex Test",
-        "domains": ["api.mangadex.org"],
-        "strategy": "api",
-        "api": {
-            "url": "https://api.mangadex.org/manga/fdf0f2a0-124a-45ea-8e0f-8f4e5eb028a5",
-            "method": "GET",
-            "headers": {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-            }
-        },
-        "extract": [
-            {
-                "name": "title",
-                "multiple": false,
-                "type": "json",
-                "path": "$.data.attributes.altTitles[1].en"
-            }
-        ]
-    }"#).map_err(|e| CommandError::from(anyhow::anyhow!("JSON Parse Error: {}", e)))?;
+    
+    let mut headers = std::collections::HashMap::new();
+    headers.insert(
+        "User-Agent".to_string(),
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36".to_string(),
+    );
 
-    let data = scrape(&site_rule, "one-piece").await
+    let site_rule = SiteRule {
+        site: "Mangadex Test".to_string(),
+        domains: vec!["api.mangadex.org".to_string()],
+        strategy: Strategy::Api,
+        wait_for: None,
+        entry: None,
+        api: Some(ApiWorkflow {
+            steps: vec![ApiStep {
+                id: "step1".to_string(),
+                request: ApiRequest {
+                    url: "https://api.mangadex.org/manga/fdf0f2a0-124a-45ea-8e0f-8f4e5eb028a5".to_string(),
+                    method: Some("GET".to_string()),
+                    headers: Some(headers),
+                },
+            }],
+        }),
+        extract: vec![FieldRule {
+                name: "title".to_string(),
+                multiple: false,
+                kind: ExtractRule::Json {
+                    path: "$.data.attributes.altTitles[1].en".to_string(),
+                    from: Some("step1".to_string()),
+                    children: None,
+                    trim: false,
+                    regex: None,
+                },
+            }],
+    };
+
+    let data = crate::scrap::engine::scrape(&site_rule, "one-piece")
+        .await
         .map_err(CommandError::from)?;
-        
+
     println!("data : {}", data);
     Ok(data.to_string())
 }

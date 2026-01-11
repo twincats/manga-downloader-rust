@@ -8,7 +8,7 @@ pub struct SiteRule {
     pub strategy: Strategy,
     pub wait_for: Option<String>,
     pub entry: Option<EntryRule>,
-    pub api: Option<ApiRule>,
+    pub api: Option<ApiWorkflow>,
     pub extract: Vec<FieldRule>,
 }
 
@@ -26,16 +26,34 @@ pub struct EntryRule {
     pub url: String,
 }
 
+// ================================
+// API Workflow (multi-step)
+// ================================
 #[derive(Debug, Deserialize)]
-pub struct ApiRule {
-    pub url: String,
-    pub method: String,
-    pub headers: Option<std::collections::HashMap<String, String>>,
+pub struct ApiWorkflow {
+    pub steps: Vec<ApiStep>,
 }
 
 #[derive(Debug, Deserialize)]
+pub struct ApiStep {
+    pub id: String,
+    pub request: ApiRequest,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ApiRequest {
+    pub method: Option<String>,
+    pub url: String,
+    pub headers: Option<std::collections::HashMap<String, String>>,
+}
+
+// ================================
+// Extract rules
+// ================================
+#[derive(Debug, Deserialize)]
 pub struct FieldRule {
     pub name: String,
+    #[serde(default)]
     pub multiple: bool,
     #[serde(flatten)]
     pub kind: ExtractRule,
@@ -59,6 +77,8 @@ pub enum ExtractRule {
     #[serde(rename = "json")]
     Json {
         path: String,
+        #[serde(default)]
+        from: Option<String>,
         #[serde(default)]
         children: Option<Vec<FieldRule>>,
         #[serde(default)]

@@ -1,28 +1,41 @@
 use crate::scrap::extract;
 use crate::scrap::rules::SiteRule;
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 use serde_json::Value;
+use std::collections::HashMap;
+
+pub type Context = HashMap<String, Value>;
 
 pub async fn scrape(rule: &SiteRule, input: &str) -> Result<Value> {
-    let api = rule.api.as_ref().unwrap();
-    let url = api.url.replace("{id}", input);
+    let workflow = rule.api.as_ref().ok_or(anyhow!("Missing api workflow"))?;
     let client = reqwest::Client::new();
+    let mut ctx: Context = HashMap::new();
 
-    let mut req = client.get(url);
-    if let Some(headers) = &api.headers {
-        for (k, v) in headers {
-            req = req.header(k, v);
+    ctx.insert("id".into(), Value::String(input.to_string()));
+
+    for step in &workflow.steps {
+        let url = resolve_template(&step.request.url, &ctx);
+        let mut req = client.get(url);
+
+        if let Some(headers) = &step.request.headers {
+            for (k, v) in headers {
+                req = req.header(k, resolve_template(v, &ctx));
+            }
+        }
+
+        let json: Value = req.send().await?.json().await?;
+        ctx.insert(step.id.clone(), json);
+    }
+
+    extract::from_json_ctx(&ctx, &rule.extract)
+}
+
+fn resolve_template(tpl: &str, ctx: &Context) -> String {
+    let mut out = tpl.to_string();
+    for (k, v) in ctx {
+        if let Some(s) = v.as_str() {
+            out = out.replace(&format!("{{{}}}", k), s);
         }
     }
-
-    let res = req.send().await?;
-    
-    if !res.status().is_success() {
-        let status = res.status();
-        let text = res.text().await.unwrap_or_default();
-        return Err(anyhow::anyhow!("API Error {}: {}", status, text));
-    }
-
-    let json: Value = res.json().await.map_err(|e| anyhow::anyhow!("Failed to parse JSON: {}", e))?;
-    extract::from_json(&json, &rule.extract)
+    out
 }

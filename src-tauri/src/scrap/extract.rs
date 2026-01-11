@@ -1,22 +1,24 @@
-use crate::scrap::rules::{ExtractRule, FieldRule};
+use crate::scrap::{
+    api::Context,
+    rules::{ExtractRule, FieldRule},
+};
 use anyhow::{anyhow, Result};
+use jsonpath_rust::JsonPath;
 use scraper::{ElementRef, Html, Selector};
-use serde_json::Value;
+use serde_json::{Map, Value};
+use std::collections::HashMap;
 
+// ================================
+// HTML ENTRY
+// ================================
 pub fn from_html(doc: &Html, rules: &[FieldRule]) -> Result<Value> {
-    let mut map = serde_json::Map::new();
-    for field in rules {
-        let value = extract_html_field(doc.root_element(), field)?;
-        map.insert(field.name.clone(), value);
-    }
-    Ok(Value::Object(map))
+    extract_html_scope(doc.root_element(), rules)
 }
 
-pub fn from_json(root: &Value, rules: &[FieldRule]) -> Result<Value> {
-    let mut map = serde_json::Map::new();
-    for field in rules {
-        let value = extract_json_field(root, field)?;
-        map.insert(field.name.clone(), value);
+fn extract_html_scope(scope: ElementRef, rules: &[FieldRule]) -> Result<Value> {
+    let mut map = Map::new();
+    for f in rules {
+        map.insert(f.name.clone(), extract_html_field(scope, f)?);
     }
     Ok(Value::Object(map))
 }
@@ -26,111 +28,133 @@ fn extract_html_field(scope: ElementRef, field: &FieldRule) -> Result<Value> {
         ExtractRule::Css {
             selector,
             attr,
-            children,
             trim,
             regex,
+            children,
         } => {
             let sel = Selector::parse(selector)
                 .map_err(|e| anyhow!("Invalid selector {}: {:?}", selector, e))?;
 
-            let mut results = Vec::new();
+            let mut out = Vec::new();
 
             for el in scope.select(&sel) {
                 let val = if let Some(children) = children {
-                    // nested object
-                    let mut obj = serde_json::Map::new();
-                    for child in children {
-                        obj.insert(child.name.clone(), extract_html_field(el, child)?);
-                    }
-                    Value::Object(obj)
+                    extract_html_scope(el, children)?
                 } else {
-                    // leaf value
-                    let text = if let Some(attrs) = attr {
-                        extract_attr(&el, attrs)
+                    let mut text = if let Some(attrs) = attr {
+                        extract_attr(&el, attrs.as_slice())
                     } else {
                         Some(el.text().collect::<String>())
                     };
 
-                    match text {
-                        Some(mut t) => {
-                            if *trim {
-                                t = t.trim().to_string();
-                            }
-                            if let Some(re) = regex {
-                                if let Some(cap) = re.captures(&t) {
-                                    t = cap.get(1).map(|m| m.as_str()).unwrap_or(&t).to_string();
-                                }
-                            }
-                            Value::String(t)
+                    if let Some(mut t) = text.take() {
+                        if *trim {
+                            t = t.trim().to_string();
                         }
-                        None => Value::Null,
+                        if let Some(re) = regex {
+                            if let Some(cap) = re.captures(&t) {
+                                t = cap.get(1).map(|m| m.as_str()).unwrap_or(&t).to_string();
+                            }
+                        }
+                        Value::String(t)
+                    } else {
+                        Value::Null
                     }
                 };
-
-                results.push(val);
+                out.push(val);
             }
 
-            if field.multiple {
-                Ok(Value::Array(results))
+            Ok(if field.multiple {
+                Value::Array(out)
             } else {
-                Ok(results.into_iter().next().unwrap_or(Value::Null))
-            }
+                out.into_iter().next().unwrap_or(Value::Null)
+            })
         }
-        ExtractRule::Json { .. } => Err(anyhow!("JSON rule used in HTML context")),
+        _ => Err(anyhow!("JSON rule used in HTML context")),
     }
 }
 
-fn extract_json_field(scope: &Value, field: &FieldRule) -> Result<Value> {
-    match &field.kind {
-        ExtractRule::Json {
-            path,
-            children,
-            trim,
-            regex,
-        } => {
-            let matches = jsonpath_lib::select(scope, path)
-                .map_err(|e| anyhow!("JsonPath error: {:?}", e))?;
-
-            let mut results = Vec::new();
-
-            for item in matches {
-                let mut val = if let Some(children) = children {
-                    // nested object
-                    let mut obj = serde_json::Map::new();
-                    for child in children {
-                        obj.insert(child.name.clone(), extract_json_field(item, child)?);
-                    }
-                    Value::Object(obj)
-                } else {
-                    // leaf value
-                    let mut t = match item {
-                        Value::String(s) => s.clone(),
-                        v => v.to_string(),
-                    };
-
-                    if *trim {
-                        t = t.trim().to_string();
-                    }
-                    if let Some(re) = regex {
-                        if let Some(cap) = re.captures(&t) {
-                            t = cap.get(1).map(|m| m.as_str()).unwrap_or(&t).to_string();
-                        }
-                    }
-                    Value::String(t)
-                };
-                results.push(val);
-            }
-
-            if field.multiple {
-                Ok(Value::Array(results))
-            } else {
-                Ok(results.into_iter().next().unwrap_or(Value::Null))
-            }
-        }
-        ExtractRule::Css { .. } => Err(anyhow!("CSS rule used in JSON context")),
+// ================================
+// JSON ENTRY (API)
+// ================================
+pub fn from_json_ctx(ctx: &Context, rules: &[FieldRule]) -> Result<Value> {
+    let mut map = Map::new();
+    for f in rules {
+        map.insert(f.name.clone(), extract_json_field(ctx, f)?);
     }
+    Ok(Value::Object(map))
 }
 
+fn extract_json_field(ctx: &Context, field: &FieldRule) -> Result<Value> {
+    let ExtractRule::Json {
+        path,
+        from,
+        trim,
+        regex,
+        children,
+    } = &field.kind
+    else {
+        return Err(anyhow!("CSS rule used in JSON context"));
+    };
+
+    let src = from
+        .as_ref()
+        .and_then(|k| ctx.get(k))
+        .unwrap_or(&Value::Null);
+
+    let nodes: Vec<Value> = match src.clone().query(path) {
+        Ok(n) => n.into_iter().cloned().collect(),
+        Err(e) => return Err(anyhow!("JsonPath error: {:?}", e)),
+    };
+
+    let mut out = Vec::new();
+
+    for n in nodes {
+        let val = if let Some(children) = children {
+            let obj: Map<String, Value> = n
+                .as_object()
+                .ok_or(anyhow!("Expected JSON object for children"))?
+                .clone();
+
+            let mut fake_ctx: HashMap<String, Value> = HashMap::new();
+            fake_ctx.insert("_".into(), Value::Object(obj));
+
+            let mut sub = Map::new();
+            for c in children {
+                sub.insert(c.name.clone(), extract_json_field(&fake_ctx, c)?);
+            }
+            Value::Object(sub)
+        } else {
+            let mut t = match n {
+                Value::String(s) => s,
+                _ => n.to_string(),
+            };
+
+            if *trim {
+                t = t.trim().to_string();
+            }
+
+            if let Some(re) = regex {
+                if let Some(cap) = re.captures(&t) {
+                    t = cap.get(1).map(|m| m.as_str()).unwrap_or(&t).to_string();
+                }
+            }
+            Value::String(t)
+        };
+
+        out.push(val);
+    }
+
+    Ok(if field.multiple {
+        Value::Array(out)
+    } else {
+        out.into_iter().next().unwrap_or(Value::Null)
+    })
+}
+
+// ================================
+// HTML ATTR HELPER
+// ================================
 fn extract_attr(el: &ElementRef, attrs: &[String]) -> Option<String> {
     for a in attrs {
         if let Some(v) = el.value().attr(a) {
