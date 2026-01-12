@@ -32,12 +32,17 @@ fn extract_html_field(scope: ElementRef, field: &FieldRule) -> Result<Value> {
             regex,
             children,
         } => {
-            let sel = Selector::parse(selector)
-                .map_err(|e| anyhow!("Invalid selector {}: {:?}", selector, e))?;
+            let elements: Vec<ElementRef> = if let Some(s) = selector {
+                let sel =
+                    Selector::parse(s).map_err(|e| anyhow!("Invalid selector {}: {:?}", s, e))?;
+                scope.select(&sel).collect()
+            } else {
+                vec![scope]
+            };
 
             let mut out = Vec::new();
 
-            for el in scope.select(&sel) {
+            for el in elements {
                 let val = if let Some(children) = children {
                     extract_html_scope(el, children)?
                 } else {

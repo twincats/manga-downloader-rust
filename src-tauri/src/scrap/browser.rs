@@ -1,33 +1,23 @@
 use crate::scrap::extract;
 use crate::scrap::rules::SiteRule;
+use crate::scraper::browser_scrape;
 use anyhow::Result;
-use chromiumoxide::{Browser, BrowserConfig};
-use futures::StreamExt;
 use scraper::Html;
 use serde_json::Value;
 
 pub async fn scrape(rule: &SiteRule, input: &str) -> Result<Value> {
-    let (browser, mut handler) = Browser::launch(
-        BrowserConfig::builder()
-            .build()
-            .map_err(|e| anyhow::anyhow!(e))?,
-    )
-    .await?;
-    tokio::spawn(async move { while let Some(_) = handler.next().await {} });
-
-    let page = browser.new_page("about:blank").await?;
+    // set url
     let url = rule.entry.as_ref().unwrap().url.replace("{id}", input);
+    let wait_config = rule.wait_config.as_ref().cloned();
 
-    page.goto(&url).await?;
+    // custom scrape browser
+    let html_page = browser_scrape(url, wait_config, |page| async move {
+        let html = page.content().await?;
+        Ok(html)
+    })
+    .await?;
 
-    if let Some(sel) = &rule.wait_for {
-        // Simple wait implementation using find_element
-        // Ideally should loop with timeout
-        page.find_element(sel).await?;
-    }
-
-    let html = page.content().await?;
-    let doc = Html::parse_document(&html);
+    let doc = Html::parse_document(&html_page);
 
     extract::from_html(&doc, &rule.extract)
 }

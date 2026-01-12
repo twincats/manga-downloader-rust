@@ -6,7 +6,7 @@ mod scrap;
 use crate::error::command::CommandError;
 use crate::scraper::{browser_scrape, DomQuery, ElementQuery, WaitConfig};
 use crate::utils::{log_with_timer, set_log_enabled};
-use crate::scrap::rules::{ApiRequest, ApiStep, ApiWorkflow, ExtractRule, FieldRule, SiteRule, Strategy};
+use crate::scrap::rules::SiteRule;
 use std::time::Instant;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -117,47 +117,10 @@ async fn scrap(name: &str, wait_config: Option<WaitConfig>) -> Result<String, Co
 }
 
 #[tauri::command]
-async fn scrap_by_rules() -> anyhow::Result<String, CommandError> {
+async fn scrap_by_rules(id: String, site_rule: SiteRule ) -> anyhow::Result<String, CommandError> {
     println!("scrap_by_rules invoked");
     
-    let mut headers = std::collections::HashMap::new();
-    headers.insert(
-        "User-Agent".to_string(),
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36".to_string(),
-    );
-
-    let site_rule = SiteRule {
-        site: "Mangadex Test".to_string(),
-        domains: vec!["api.mangadex.org".to_string()],
-        strategy: Strategy::Api,
-        wait_for: None,
-        entry: None,
-        api: Some(ApiWorkflow {
-            steps: vec![ApiStep {
-                id: "step1".to_string(),
-                request: ApiRequest {
-                    url: "https://api.mangadex.org/manga/{id}".to_string(),
-                    method: Some("GET".to_string()),
-                    headers: Some(headers),
-                },
-            }],
-        }),
-        extract: vec![FieldRule {
-            name: "title".to_string(),
-            multiple: false,
-            kind: ExtractRule::Json {
-                path: "$.data.attributes.title['ja-ro']".to_string(),
-                from: Some("step1".to_string()),
-                children: None,
-                trim: false,
-                regex: None,
-            },
-        }],
-    };
-
-    println!("Using rule for site: {} (domains: {:?})", site_rule.site, site_rule.domains);
-
-    let data = crate::scrap::engine::scrape(&site_rule, "4c201082-cd67-4370-bb3b-202ea8a0f233")
+    let data = crate::scrap::engine::scrape(&site_rule, &id)
         .await
         .map_err(CommandError::from)?;
 

@@ -1,12 +1,15 @@
+use crate::scraper::WaitConfig;
 use regex::Regex;
 use serde::{Deserialize, Deserializer};
 
 #[derive(Debug, Deserialize)]
 pub struct SiteRule {
+    #[allow(dead_code)]
     pub site: String,
+    #[allow(dead_code)]
     pub domains: Vec<String>,
     pub strategy: Strategy,
-    pub wait_for: Option<String>,
+    pub wait_config: Option<WaitConfig>,
     pub entry: Option<EntryRule>,
     pub api: Option<ApiWorkflow>,
     pub extract: Vec<FieldRule>,
@@ -24,6 +27,10 @@ pub enum Strategy {
 #[derive(Debug, Deserialize)]
 pub struct EntryRule {
     pub url: String,
+    #[allow(dead_code)]
+    pub method: Option<String>,
+    #[allow(dead_code)]
+    pub headers: Option<std::collections::HashMap<String, String>>,
 }
 
 // ================================
@@ -42,8 +49,10 @@ pub struct ApiStep {
 
 #[derive(Debug, Deserialize)]
 pub struct ApiRequest {
-    pub method: Option<String>,
     pub url: String,
+    #[allow(dead_code)]
+    pub method: Option<String>,
+    #[allow(dead_code)]
     pub headers: Option<std::collections::HashMap<String, String>>,
 }
 
@@ -64,7 +73,8 @@ pub struct FieldRule {
 pub enum ExtractRule {
     #[serde(rename = "css")]
     Css {
-        selector: String,
+        #[serde(default)]
+        selector: Option<String>,
         #[serde(default)]
         attr: Option<Vec<String>>,
         #[serde(default)]

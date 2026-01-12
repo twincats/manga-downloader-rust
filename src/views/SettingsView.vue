@@ -1,14 +1,25 @@
 <template>
   <div>
-    <h1>Settings</h1>
-    <form class="row" @submit.prevent="scrap">
-      <input id="greet-input" v-model="url" placeholder="Enter a url..." />
-      <button type="submit">GO</button>
-    </form>
-    <p>{{ scrapResult }}</p>
+    <div>
+      Settings
+      <form class="row" @submit.prevent="scrap">
+        <input id="greet-input" v-model="url" placeholder="Enter a url..." />
+        <button type="submit">GO</button>
+      </form>
+    </div>
 
     <RouterLink to="/">Go to Home</RouterLink>
-    <div style="height: 400px; margin-top: 20px">
+    <div
+      style="
+        background-color: #222;
+        padding: 10px;
+        margin-top: 20px;
+        height: 50px;
+      "
+    >
+      {{ scrapResult }}
+    </div>
+    <div style="height: 360px; margin-top: 20px">
       <MonacoEditor
         v-model="code"
         language="json"
@@ -54,7 +65,12 @@ const jsonSchema = ref(`{
     "entry": {
       "type": "object",
       "properties": {
-        "url": { "type": "string", "format": "uri" }
+        "url": { "type": "string", "format": "uri" },
+        "method": { "type": "string" },
+        "headers": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
       },
       "required": ["url"]
     },
@@ -88,6 +104,15 @@ const jsonSchema = ref(`{
     {
       "if": { "properties": { "strategy": { "enum": ["static", "browser"] } } },
       "then": { "required": ["entry"] }
+    },
+    {
+      "if": { "properties": { "strategy": { "const": "auto" } } },
+      "then": {
+        "anyOf": [
+          { "required": ["api"] },
+          { "required": ["entry"] }
+        ]
+      }
     }
   ],
 
@@ -158,10 +183,6 @@ const jsonSchema = ref(`{
 
       "allOf": [
         {
-          "if": { "properties": { "type": { "const": "css" } } },
-          "then": { "required": ["selector"] }
-        },
-        {
           "if": { "properties": { "type": { "const": "json" } } },
           "then": { "required": ["path"] }
         }
@@ -184,7 +205,10 @@ async function scrap() {
     // Perhatikan key di sini: "waitConfig" di JS harus match dengan "wait_config" di Rust (snake_case di Rust -> camelCase di JS conversion by Tauri)
     // Tauri secara default mengkonversi snake_case arguments di Rust command menjadi camelCase di JS invocation.
     // Jadi argument `wait_config` di Rust menjadi `waitConfig` di JS.
-    scrapResult.value = await invoke('scrap_by_rules')
+    scrapResult.value = await invoke('scrap_by_rules', {
+      id: url.value,
+      siteRule: JSON.parse(code.value),
+    })
   } catch (error) {
     console.error(error)
     scrapResult.value = `Error: ${JSON.stringify(error)}`

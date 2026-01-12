@@ -6,6 +6,9 @@ use std::collections::HashMap;
 
 pub type Context = HashMap<String, Value>;
 
+const DEFAULT_USER_AGENT: &str =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
 pub async fn scrape(rule: &SiteRule, input: &str) -> Result<Value> {
     let workflow = rule.api.as_ref().ok_or(anyhow!("Missing api workflow"))?;
     let client = reqwest::Client::new();
@@ -22,10 +25,17 @@ pub async fn scrape(rule: &SiteRule, input: &str) -> Result<Value> {
 
         let mut req = client.request(method, url);
 
+        let mut has_user_agent = false;
         if let Some(headers) = &step.request.headers {
             for (k, v) in headers {
+                if k.eq_ignore_ascii_case("user-agent") {
+                    has_user_agent = true;
+                }
                 req = req.header(k, resolve_template(v, &ctx));
             }
+        }
+        if !has_user_agent {
+            req = req.header("User-Agent", DEFAULT_USER_AGENT);
         }
 
         let json: Value = req.send().await?.json().await?;
