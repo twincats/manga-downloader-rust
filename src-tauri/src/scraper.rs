@@ -75,6 +75,7 @@ impl WaitConfig {
 }
 
 /// Helper: parse wait_config JSON menjadi WaitConfig dengan default
+#[allow(dead_code)]
 pub fn parse_wait_config(wait_config: Option<String>, start: &Instant) -> Option<WaitConfig> {
     match wait_config {
         Some(json) => match serde_json::from_str::<WaitConfig>(&json) {

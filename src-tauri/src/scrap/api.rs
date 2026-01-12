@@ -15,7 +15,12 @@ pub async fn scrape(rule: &SiteRule, input: &str) -> Result<Value> {
 
     for step in &workflow.steps {
         let url = resolve_template(&step.request.url, &ctx);
-        let mut req = client.get(url);
+
+        let method_str = step.request.method.as_deref().unwrap_or("GET");
+        let method = reqwest::Method::from_bytes(method_str.as_bytes())
+            .map_err(|_| anyhow!("Invalid HTTP method: {}", method_str))?;
+
+        let mut req = client.request(method, url);
 
         if let Some(headers) = &step.request.headers {
             for (k, v) in headers {

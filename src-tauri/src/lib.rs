@@ -136,26 +136,28 @@ async fn scrap_by_rules() -> anyhow::Result<String, CommandError> {
             steps: vec![ApiStep {
                 id: "step1".to_string(),
                 request: ApiRequest {
-                    url: "https://api.mangadex.org/manga/fdf0f2a0-124a-45ea-8e0f-8f4e5eb028a5".to_string(),
+                    url: "https://api.mangadex.org/manga/{id}".to_string(),
                     method: Some("GET".to_string()),
                     headers: Some(headers),
                 },
             }],
         }),
         extract: vec![FieldRule {
-                name: "title".to_string(),
-                multiple: false,
-                kind: ExtractRule::Json {
-                    path: "$.data.attributes.altTitles[1].en".to_string(),
-                    from: Some("step1".to_string()),
-                    children: None,
-                    trim: false,
-                    regex: None,
-                },
-            }],
+            name: "title".to_string(),
+            multiple: false,
+            kind: ExtractRule::Json {
+                path: "$.data.attributes.title['ja-ro']".to_string(),
+                from: Some("step1".to_string()),
+                children: None,
+                trim: false,
+                regex: None,
+            },
+        }],
     };
 
-    let data = crate::scrap::engine::scrape(&site_rule, "one-piece")
+    println!("Using rule for site: {} (domains: {:?})", site_rule.site, site_rule.domains);
+
+    let data = crate::scrap::engine::scrape(&site_rule, "4c201082-cd67-4370-bb3b-202ea8a0f233")
         .await
         .map_err(CommandError::from)?;
 
