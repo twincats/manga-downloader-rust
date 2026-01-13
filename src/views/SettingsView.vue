@@ -2,10 +2,13 @@
   <div>
     <div style="width: 50%; margin: 0 auto">
       <div style="text-align: center; font-size: 1.2rem">Settings</div>
-      <n-input-group>
-        <n-input v-model:value="url" />
-        <n-button type="primary" @click="scrap"> GO </n-button>
-      </n-input-group>
+      <div style="display: flex; gap: 10px">
+        <n-input-group>
+          <n-input v-model:value="url" />
+          <n-button type="primary" @click="scrap"> GO </n-button>
+        </n-input-group>
+        <n-button type="info" @click="download"> Download </n-button>
+      </div>
     </div>
 
     <div
@@ -17,7 +20,7 @@
         overflow: auto;
       "
     >
-      {{ scrapError }}
+      {{ scrapError }} {{ downloadError }}
     </div>
     <div style="display: flex; gap: 20px; margin-top: 20px">
       <div style="height: 360px; flex: 1; min-width: 0">
@@ -77,6 +80,23 @@ async function scrap() {
   } catch (error) {
     console.error(error)
     scrapError.value = `Error: ${JSON.stringify(error)}`
+  }
+}
+
+const downloadError = ref('')
+async function download() {
+  if (!scrapResult.value) {
+    downloadError.value = 'Please scrap first'
+    return
+  }
+  try {
+    await invoke('download_chapter', {
+      localPath: `D:/Tutorial/chapter`,
+      pages: JSON.parse(scrapResult.value).pages,
+    })
+  } catch (error) {
+    console.error(error)
+    downloadError.value = `Error: ${JSON.stringify(error)}`
   }
 }
 </script>
