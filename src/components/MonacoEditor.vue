@@ -22,6 +22,7 @@ interface Props {
   jsonSchemaUri?: string
   jsonSchemaFileMatch?: string[]
   formatOnLoad?: boolean
+  readOnly?: boolean
 }
 const props = withDefaults(defineProps<Props>(), {
   language: 'javascript',
@@ -29,6 +30,7 @@ const props = withDefaults(defineProps<Props>(), {
   textAlign: 'left',
   jsonValidate: true,
   formatOnLoad: false,
+  readOnly: false,
 })
 
 const emit = defineEmits(['update:modelValue', 'change'])
@@ -125,6 +127,7 @@ onMounted(() => {
     theme: props.theme,
     automaticLayout: true,
     minimap: { enabled: false },
+    readOnly: props.readOnly,
   })
 
   applyJsonSchemaOptions()
@@ -144,7 +147,11 @@ watch(
   () => props.modelValue,
   newVal => {
     if (editor && model && newVal !== model.getValue()) {
-      model.setValue(newVal)
+      let nextValue = newVal
+      if (props.language === 'json' && props.formatOnLoad) {
+        nextValue = tryFormatJson(newVal)
+      }
+      model.setValue(nextValue)
     }
   }
 )
@@ -162,6 +169,13 @@ watch(
     if (!model || !newLanguage) return
     monaco.editor.setModelLanguage(model, newLanguage)
     applyJsonSchemaOptions()
+  }
+)
+
+watch(
+  () => props.readOnly,
+  newReadOnly => {
+    editor?.updateOptions({ readOnly: newReadOnly })
   }
 )
 

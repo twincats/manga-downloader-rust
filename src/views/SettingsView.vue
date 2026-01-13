@@ -1,14 +1,13 @@
 <template>
   <div>
-    <div>
-      Settings
-      <form class="row" @submit.prevent="scrap">
-        <input id="greet-input" v-model="url" placeholder="Enter a url..." />
-        <button type="submit">GO</button>
-      </form>
+    <div style="width: 50%; margin: 0 auto">
+      <div style="text-align: center; font-size: 1.2rem">Settings</div>
+      <n-input-group>
+        <n-input v-model:value="url" />
+        <n-button type="primary" @click="scrap"> GO </n-button>
+      </n-input-group>
     </div>
 
-    <RouterLink to="/">Go to Home</RouterLink>
     <div
       style="
         background-color: #222;
@@ -18,18 +17,29 @@
         overflow: auto;
       "
     >
-      {{ scrapResult }}
+      {{ scrapError }}
     </div>
-    <div style="height: 360px; margin-top: 20px">
-      <MonacoEditor
-        v-model="code"
-        language="json"
-        theme="vs-dark"
-        modelUri="inmemory://model/scraper-rule.json"
-        jsonSchemaUri="inmemory://schema/scraper-rule.schema.json"
-        :jsonSchema="SiteRuleSchema"
-        :formatOnLoad="true"
-      />
+    <div style="display: flex; gap: 20px; margin-top: 20px">
+      <div style="height: 360px; flex: 1; min-width: 0">
+        <MonacoEditor
+          v-model="code"
+          language="json"
+          theme="vs-dark"
+          modelUri="inmemory://model/scraper-rule.json"
+          jsonSchemaUri="inmemory://schema/scraper-rule.schema.json"
+          :jsonSchema="SiteRuleSchema"
+          :formatOnLoad="true"
+        />
+      </div>
+      <div style="height: 360px; flex: 1; min-width: 0">
+        <MonacoEditor
+          v-model="scrapResult"
+          language="json"
+          theme="vs-dark"
+          :formatOnLoad="true"
+          :readOnly="true"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -41,6 +51,7 @@ import MonacoEditor from '../components/MonacoEditor.vue'
 import SiteRuleSchema from '../assets/SiteRuleSchema.json'
 
 const scrapResult = ref('')
+const scrapError = ref('')
 const url = ref('')
 const code = ref(`{
     "site": "Website Name",
@@ -49,6 +60,7 @@ const code = ref(`{
     "entry": {"url": "http://example.com"},
     "extract": [{
         "name": "title",
+        "type": "css",
         "selector": "#title"
     }]
 }`)
@@ -64,7 +76,7 @@ async function scrap() {
     })
   } catch (error) {
     console.error(error)
-    scrapResult.value = `Error: ${JSON.stringify(error)}`
+    scrapError.value = `Error: ${JSON.stringify(error)}`
   }
 }
 </script>

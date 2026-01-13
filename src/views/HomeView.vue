@@ -1,13 +1,16 @@
 <template>
   <div>
-    <h1>Scrap Testing <small>v0.1.0-HOME</small></h1>
-    <p>URL to scrap:</p>
-    <form class="row" @submit.prevent="scrap">
-      <input id="greet-input" v-model="url" placeholder="Enter a url..." />
-      <button type="submit">GO</button>
-    </form>
-    <p>{{ scrapResult }}</p>
-    <RouterLink to="/settings">Go to Settings</RouterLink>
+    <div style="width: 50%; margin: 0 auto">
+      <h1>Scrap Testing <small>v0.1.0-HOME</small></h1>
+      <p>URL to scrap: {{ url }}</p>
+      <n-input-group>
+        <n-input v-model:value="url" />
+        <n-button type="primary" @click="scrap"> GO </n-button>
+      </n-input-group>
+    </div>
+    <pre>
+      {{ scrapResult }}
+    </pre>
 
     <!-- Loading Overlay -->
     <div v-if="isLoading" class="overlay">
