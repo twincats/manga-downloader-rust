@@ -100,10 +100,12 @@ fn extract_json_field(ctx: &Context, field: &FieldRule) -> Result<Value> {
             regex,
             children,
         } => {
-            let src = from
-                .as_ref()
-                .and_then(|k| ctx.get(k))
-                .unwrap_or(&Value::Null);
+            let src = if let Some(k) = from.as_ref() {
+                ctx.get(k).unwrap_or(&Value::Null)
+            } else {
+                // Default to current scope if available (children pass "_" as the scope)
+                ctx.get("_").unwrap_or(&Value::Null)
+            };
 
             let nodes: Vec<Value> = match src.clone().query(path) {
                 Ok(n) => n.into_iter().cloned().collect(),
@@ -153,6 +155,32 @@ fn extract_json_field(ctx: &Context, field: &FieldRule) -> Result<Value> {
             } else {
                 out.into_iter().next().unwrap_or(Value::Null)
             })
+        }
+        ExtractRule::Template { template, children } => {
+            let mut tpl_ctx: Context = HashMap::new();
+
+            for (k, v) in ctx {
+                if let Some(s) = v.as_str() {
+                    tpl_ctx.insert(k.clone(), Value::String(s.to_string()));
+                }
+            }
+
+            if let Some(child_rules) = children {
+                for c in child_rules {
+                    let v = extract_json_field(ctx, c)?;
+                    let s = match v {
+                        Value::String(s) => s,
+                        Value::Number(n) => n.to_string(),
+                        Value::Bool(b) => b.to_string(),
+                        Value::Null => String::new(),
+                        other => other.to_string(),
+                    };
+                    tpl_ctx.insert(c.name.clone(), Value::String(s));
+                }
+            }
+
+            let out = crate::scrap::api::resolve_template(template, &tpl_ctx);
+            Ok(Value::String(out))
         }
         ExtractRule::Css {
             selector,

@@ -107,6 +107,12 @@ pub enum ExtractRule {
         #[serde(default, deserialize_with = "deserialize_regex")]
         regex: Option<Regex>,
     },
+    #[serde(rename = "template")]
+    Template {
+        template: String,
+        #[serde(default)]
+        children: Option<Vec<FieldRule>>,
+    },
 }
 
 fn deserialize_regex<'de, D>(deserializer: D) -> Result<Option<Regex>, D::Error>

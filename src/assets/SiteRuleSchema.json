@@ -135,7 +135,7 @@
 
         "type": {
           "type": "string",
-          "enum": ["css", "json"]
+          "enum": ["css", "json", "template"]
         },
 
         "from": { "type": "string" },
@@ -153,6 +153,8 @@
 
         "regex": { "type": "string" },
 
+        "template": { "type": "string" },
+
         "children": {
           "type": "array",
           "items": { "$ref": "#/definitions/fieldRule" }
@@ -163,6 +165,10 @@
         {
           "if": { "properties": { "type": { "const": "json" } } },
           "then": { "required": ["path"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "template" } } },
+          "then": { "required": ["template"] }
         }
       ]
     }
