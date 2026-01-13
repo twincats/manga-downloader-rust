@@ -5,6 +5,7 @@ use std::path::Path;
 
 /// pages JSON → DownloadItem[]
 #[allow(dead_code)]
+/// JSON { pages: [...] } → DownloadItem[]
 pub fn pages_value_to_items(value: &Value, base_dir: &str) -> Result<Vec<DownloadItem>> {
     let pages = value
         .get("pages")
@@ -12,7 +13,7 @@ pub fn pages_value_to_items(value: &Value, base_dir: &str) -> Result<Vec<Downloa
         .ok_or_else(|| anyhow::anyhow!("invalid pages json"))?;
 
     let total = pages.len();
-    let pad = total.to_string().len(); // auto padding
+    let pad = total.to_string().len();
 
     let mut items = Vec::with_capacity(total);
 
@@ -21,15 +22,16 @@ pub fn pages_value_to_items(value: &Value, base_dir: &str) -> Result<Vec<Downloa
             .as_str()
             .ok_or_else(|| anyhow::anyhow!("page url not string"))?;
 
-        let filename = format!("{:0width$}.jpg", idx + 1, width = pad);
-        let output = Path::new(base_dir)
+        let filename = format!("{:0width$}", idx + 1, width = pad);
+
+        let output_stem = Path::new(base_dir)
             .join(filename)
             .to_string_lossy()
             .to_string();
 
         items.push(DownloadItem {
             url: url.to_string(),
-            output,
+            output_stem,
         });
     }
 
@@ -38,11 +40,7 @@ pub fn pages_value_to_items(value: &Value, base_dir: &str) -> Result<Vec<Downloa
 
 /// pages[] → DownloadItem[]
 #[allow(dead_code)]
-pub fn pages_to_items(
-    pages: &[String],
-    base_dir: &str,
-    ext: &str, // "jpg", "webp"
-) -> Vec<DownloadItem> {
+pub fn pages_to_items(pages: &[String], base_dir: &str) -> Vec<DownloadItem> {
     let total = pages.len();
     let pad = total.to_string().len();
 
@@ -50,11 +48,11 @@ pub fn pages_to_items(
         .iter()
         .enumerate()
         .map(|(i, url)| {
-            let filename = format!("{:0width$}.{}", i + 1, ext, width = pad);
+            let filename = format!("{:0width$}", i + 1, width = pad);
 
             DownloadItem {
                 url: url.clone(),
-                output: format!("{}/{}", base_dir, filename),
+                output_stem: format!("{}/{}", base_dir, filename),
             }
         })
         .collect()

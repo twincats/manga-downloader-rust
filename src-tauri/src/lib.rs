@@ -38,7 +38,7 @@ async fn download_chapter(
     local_path: String,
     pages: Vec<String>,
 ) -> anyhow::Result<String, CommandError> {
-    let items = download_helper::pages_to_items(&pages, &local_path, "jpg");
+    let items = download_helper::pages_to_items(&pages, &local_path);
     let downloader = Downloader::new(DownloaderConfig {
         concurrency: 5,
         retry: 3,
