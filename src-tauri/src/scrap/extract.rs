@@ -76,6 +76,67 @@ fn extract_html_field(scope: ElementRef, field: &FieldRule) -> Result<Value> {
                 out.into_iter().next().unwrap_or(Value::Null)
             })
         }
+        ExtractRule::Template { template, children } => {
+            // 1) Evaluate children to get variables
+            let mut variables: HashMap<String, Value> = HashMap::new();
+            if let Some(child_rules) = children {
+                let child_values = extract_html_scope(scope, child_rules)?;
+                if let Value::Object(map) = child_values {
+                    for (k, v) in map {
+                        variables.insert(k, v);
+                    }
+                }
+            }
+
+            // 2) Check for array variables to decide mode (Iterative or Single)
+            let array_len = variables
+                .values()
+                .filter_map(|v| v.as_array().map(|a| a.len()))
+                .max();
+
+            if let Some(len) = array_len {
+                // Iterative Mode: One or more variables are arrays
+                let mut results = Vec::new();
+                for i in 0..len {
+                    let mut current_vars = HashMap::new();
+                    for (k, v) in &variables {
+                        let val_str = match v {
+                            Value::Array(arr) => {
+                                // Use i-th element if available, else empty string
+                                arr.get(i)
+                                    .and_then(|x| x.as_str().map(|s| s.to_string()))
+                                    .unwrap_or_else(|| {
+                                        arr.get(i).map(|x| x.to_string()).unwrap_or_default()
+                                    })
+                            }
+                            Value::String(s) => s.clone(),
+                            _ => v.to_string(),
+                        };
+                        current_vars.insert(k.clone(), val_str);
+                    }
+
+                    // Apply template
+                    let mut result = template.clone();
+                    for (k, v) in current_vars {
+                        result = result.replace(&format!("{{{}}}", k), &v);
+                    }
+                    results.push(Value::String(result));
+                }
+                Ok(Value::Array(results))
+            } else {
+                // Single Mode: All variables are scalars
+                let mut result = template.clone();
+                for (k, v) in variables {
+                    let s = if let Value::String(s) = v {
+                        s
+                    } else {
+                        v.to_string()
+                    };
+                    result = result.replace(&format!("{{{}}}", k), &s);
+                }
+                Ok(Value::String(result))
+            }
+        }
         _ => Err(anyhow!("JSON rule used in HTML context")),
     }
 }
