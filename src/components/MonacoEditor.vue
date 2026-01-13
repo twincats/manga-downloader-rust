@@ -28,7 +28,7 @@ const props = withDefaults(defineProps<Props>(), {
   language: 'javascript',
   theme: 'vs-dark',
   textAlign: 'left',
-  jsonValidate: true,
+  jsonValidate: false,
   formatOnLoad: false,
   readOnly: false,
 })
