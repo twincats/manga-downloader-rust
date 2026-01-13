@@ -1,6 +1,6 @@
 use crate::scrap::extract;
 use crate::scrap::rules::SiteRule;
-use crate::scraper::browser_scrape;
+use crate::scrap::scraper_helper::browser_scrape;
 use anyhow::Result;
 use scraper::Html;
 use serde_json::Value;

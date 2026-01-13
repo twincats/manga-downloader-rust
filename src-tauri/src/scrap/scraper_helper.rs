@@ -709,6 +709,7 @@ pub struct DomQuery<'a> {
 }
 
 impl<'a> DomQuery<'a> {
+    #[allow(dead_code)]
     pub fn new(page: &'a Page) -> Self {
         Self { page }
     }
@@ -718,11 +719,13 @@ impl<'a> DomQuery<'a> {
     ========================== */
 
     // first element (CSS)
+    #[allow(dead_code)]
     pub async fn first(&self, selector: &str) -> anyhow::Result<Element> {
         Ok(self.page.find_element(selector).await?)
     }
 
     // multiple elements (CSS)
+    #[allow(dead_code)]
     pub async fn all(&self, selector: &str) -> anyhow::Result<Vec<Element>> {
         Ok(self.page.find_elements(selector).await?)
     }
@@ -732,6 +735,7 @@ impl<'a> DomQuery<'a> {
     ========================== */
 
     // innerText
+    #[allow(dead_code)]
     pub async fn text(&self, el: &Element) -> anyhow::Result<String> {
         Ok(el
             .inner_text()
@@ -768,6 +772,7 @@ pub struct ElementQuery<'a> {
 }
 
 impl<'a> ElementQuery<'a> {
+    #[allow(dead_code)]
     pub fn new(el: &'a Element) -> Self {
         Self { el }
     }

@@ -1,4 +1,4 @@
-use crate::scraper::WaitConfig;
+use crate::scrap::scraper_helper::WaitConfig;
 use regex::Regex;
 use serde::{Deserialize, Deserializer};
 
