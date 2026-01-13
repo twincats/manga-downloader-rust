@@ -15,6 +15,7 @@
         padding: 10px;
         margin-top: 20px;
         height: 50px;
+        overflow: auto;
       "
     >
       {{ scrapResult }}

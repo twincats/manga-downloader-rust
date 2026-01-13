@@ -45,6 +45,15 @@ pub struct ApiWorkflow {
 pub struct ApiStep {
     pub id: String,
     pub request: ApiRequest,
+    #[serde(default)]
+    pub response: Option<ResponseType>,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum ResponseType {
+    Json,
+    Html,
 }
 
 #[derive(Debug, Deserialize)]
@@ -77,6 +86,8 @@ pub enum ExtractRule {
         selector: Option<String>,
         #[serde(default)]
         attr: Option<Vec<String>>,
+        #[serde(default)]
+        from: Option<String>, // Support "from" for CSS rules
         #[serde(default)]
         children: Option<Vec<FieldRule>>,
         #[serde(default)]

@@ -33,7 +33,23 @@ pub async fn scrape(rule: &SiteRule, input: &str) -> Result<Value> {
     }
 
     let body = req.send().await?.text().await?;
-    let doc = Html::parse_document(&body);
 
+    // Check if there's an API workflow to execute after the initial static scrape
+    if let Some(workflow) = &rule.api {
+        use crate::scrap::api::{execute_steps, Context};
+        use std::collections::HashMap;
+
+        let mut ctx: Context = HashMap::new();
+        ctx.insert("id".into(), Value::String(input.to_string()));
+        // Store initial page content so it can be accessed via "from": "html"
+        ctx.insert("html".into(), Value::String(body));
+
+        // Execute API steps
+        execute_steps(workflow, &mut ctx).await?;
+
+        return extract::from_json_ctx(&ctx, &rule.extract);
+    }
+
+    let doc = Html::parse_document(&body);
     extract::from_html(&doc, &rule.extract)
 }

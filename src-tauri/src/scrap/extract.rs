@@ -31,6 +31,7 @@ fn extract_html_field(scope: ElementRef, field: &FieldRule) -> Result<Value> {
             trim,
             regex,
             children,
+            ..
         } => {
             let elements: Vec<ElementRef> = if let Some(s) = selector {
                 let sel =
@@ -91,70 +92,134 @@ pub fn from_json_ctx(ctx: &Context, rules: &[FieldRule]) -> Result<Value> {
 }
 
 fn extract_json_field(ctx: &Context, field: &FieldRule) -> Result<Value> {
-    let ExtractRule::Json {
-        path,
-        from,
-        trim,
-        regex,
-        children,
-    } = &field.kind
-    else {
-        return Err(anyhow!("CSS rule used in JSON context"));
-    };
+    match &field.kind {
+        ExtractRule::Json {
+            path,
+            from,
+            trim,
+            regex,
+            children,
+        } => {
+            let src = from
+                .as_ref()
+                .and_then(|k| ctx.get(k))
+                .unwrap_or(&Value::Null);
 
-    let src = from
-        .as_ref()
-        .and_then(|k| ctx.get(k))
-        .unwrap_or(&Value::Null);
-
-    let nodes: Vec<Value> = match src.clone().query(path) {
-        Ok(n) => n.into_iter().cloned().collect(),
-        Err(e) => return Err(anyhow!("JsonPath error: {:?}", e)),
-    };
-
-    let mut out = Vec::new();
-
-    for n in nodes {
-        let val = if let Some(children) = children {
-            let obj: Map<String, Value> = n
-                .as_object()
-                .ok_or(anyhow!("Expected JSON object for children"))?
-                .clone();
-
-            let mut fake_ctx: HashMap<String, Value> = HashMap::new();
-            fake_ctx.insert("_".into(), Value::Object(obj));
-
-            let mut sub = Map::new();
-            for c in children {
-                sub.insert(c.name.clone(), extract_json_field(&fake_ctx, c)?);
-            }
-            Value::Object(sub)
-        } else {
-            let mut t = match n {
-                Value::String(s) => s,
-                _ => n.to_string(),
+            let nodes: Vec<Value> = match src.clone().query(path) {
+                Ok(n) => n.into_iter().cloned().collect(),
+                Err(e) => return Err(anyhow!("JsonPath error: {:?}", e)),
             };
 
-            if *trim {
-                t = t.trim().to_string();
+            let mut out = Vec::new();
+
+            for n in nodes {
+                let val = if let Some(children) = children {
+                    let obj: Map<String, Value> = n
+                        .as_object()
+                        .ok_or(anyhow!("Expected JSON object for children"))?
+                        .clone();
+
+                    let mut fake_ctx: HashMap<String, Value> = HashMap::new();
+                    fake_ctx.insert("_".into(), Value::Object(obj));
+
+                    let mut sub = Map::new();
+                    for c in children {
+                        sub.insert(c.name.clone(), extract_json_field(&fake_ctx, c)?);
+                    }
+                    Value::Object(sub)
+                } else {
+                    let mut t = match n {
+                        Value::String(s) => s,
+                        _ => n.to_string(),
+                    };
+
+                    if *trim {
+                        t = t.trim().to_string();
+                    }
+
+                    if let Some(re) = regex {
+                        if let Some(cap) = re.captures(&t) {
+                            t = cap.get(1).map(|m| m.as_str()).unwrap_or(&t).to_string();
+                        }
+                    }
+                    Value::String(t)
+                };
+
+                out.push(val);
             }
 
-            if let Some(re) = regex {
-                if let Some(cap) = re.captures(&t) {
-                    t = cap.get(1).map(|m| m.as_str()).unwrap_or(&t).to_string();
-                }
-            }
-            Value::String(t)
-        };
+            Ok(if field.multiple {
+                Value::Array(out)
+            } else {
+                out.into_iter().next().unwrap_or(Value::Null)
+            })
+        }
+        ExtractRule::Css {
+            selector,
+            attr,
+            trim,
+            regex,
+            children,
+            from,
+        } => {
+            let src_key = from.as_deref().unwrap_or("html");
+            let src_str = ctx.get(src_key).and_then(|v| v.as_str()).ok_or(anyhow!(
+                "Missing source HTML in context for key {:?}",
+                src_key
+            ))?;
 
-        out.push(val);
+            let doc = Html::parse_document(src_str);
+
+            // Re-use HTML extraction logic, but we need to adapt it.
+            // extract_html_field expects a FieldRule reference.
+            // We can construct a temporary one or refactor extract_html_field to take components.
+            // Or simpler: just duplicate the logic slightly since we have the doc root.
+
+            let scope = doc.root_element();
+            let elements: Vec<ElementRef> = if let Some(s) = selector {
+                let sel =
+                    Selector::parse(s).map_err(|e| anyhow!("Invalid selector {}: {:?}", s, e))?;
+                scope.select(&sel).collect()
+            } else {
+                vec![scope]
+            };
+
+            let mut out = Vec::new();
+
+            for el in elements {
+                let val = if let Some(children) = children {
+                    extract_html_scope(el, children)?
+                } else {
+                    let mut text = if let Some(attrs) = attr {
+                        extract_attr(&el, attrs.as_slice())
+                    } else {
+                        Some(el.text().collect::<String>())
+                    };
+
+                    if let Some(mut t) = text.take() {
+                        if *trim {
+                            t = t.trim().to_string();
+                        }
+                        if let Some(re) = regex {
+                            if let Some(cap) = re.captures(&t) {
+                                t = cap.get(1).map(|m| m.as_str()).unwrap_or(&t).to_string();
+                            }
+                        }
+                        Value::String(t)
+                    } else {
+                        Value::Null
+                    }
+                };
+                out.push(val);
+            }
+
+            Ok(if field.multiple {
+                Value::Array(out)
+            } else {
+                out.into_iter().next().unwrap_or(Value::Null)
+            })
+        }
     }
-
-    Ok(if field.multiple {
-        Value::Array(out)
-    } else {
-        out.into_iter().next().unwrap_or(Value::Null)
-    })
 }
 
 // ================================
@@ -162,8 +227,14 @@ fn extract_json_field(ctx: &Context, field: &FieldRule) -> Result<Value> {
 // ================================
 fn extract_attr(el: &ElementRef, attrs: &[String]) -> Option<String> {
     for a in attrs {
-        if let Some(v) = el.value().attr(a) {
-            return Some(v.to_string());
+        match a.as_str() {
+            "html" | "outer_html" => return Some(el.html()),
+            "inner_html" => return Some(el.inner_html()),
+            _ => {
+                if let Some(v) = el.value().attr(a) {
+                    return Some(v.to_string());
+                }
+            }
         }
     }
     None

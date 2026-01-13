@@ -100,6 +100,11 @@
         },
         "request": {
           "$ref": "#/definitions/apiRequest"
+        },
+        "response": {
+          "type": "string",
+          "enum": ["json", "html"],
+          "default": "json"
         }
       }
     },
