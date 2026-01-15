@@ -23,7 +23,7 @@
         overflow: auto;
       "
     >
-      {{ scrapError }} {{ downloadError }} {{ site_upsert }}
+      {{ scrapError }} {{ downloadError }}
     </div>
     <div class="grid grid-cols-10 mt-2">
       <div class="col-span-9 grid grid-cols-6 gap-2">

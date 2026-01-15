@@ -38,6 +38,7 @@ function handleMenuSelect(key: string) {
 <template>
   <div>
     <n-config-provider :theme="darkTheme">
+      <n-global-style />
       <n-layout style="height: 100vh">
         <n-layout-header bordered>
           <n-menu
@@ -92,8 +93,8 @@ function handleMenuSelect(key: string) {
   line-height: 24px;
   font-weight: 400;
 
-  color: #0f0f0f;
-  background-color: #f6f6f6;
+  color: #f6f6f6;
+  background-color: #121212;
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -179,7 +180,7 @@ button {
 @media (prefers-color-scheme: dark) {
   :root {
     color: #f6f6f6;
-    background-color: #2f2f2f;
+    background-color: #121212;
   }
 
   a:hover {

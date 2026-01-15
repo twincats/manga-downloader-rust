@@ -14,7 +14,9 @@
       {
         "title": "manga-downloader",
         "width": 1200,
-        "height": 700
+        "height": 700,
+        "theme": "Dark",
+        "backgroundColor": "#121212"
       }
     ],
     "security": {
