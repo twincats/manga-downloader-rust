@@ -6,4 +6,6 @@ import 'vfonts/Lato.css'
 // Monospace Font
 import 'vfonts/FiraCode.css'
 
+import 'virtual:uno.css'
+
 createApp(App).use(router).mount('#app')

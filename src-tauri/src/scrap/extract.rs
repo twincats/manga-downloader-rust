@@ -218,17 +218,57 @@ fn extract_json_field(ctx: &Context, field: &FieldRule) -> Result<Value> {
             })
         }
         ExtractRule::Template { template, children } => {
-            let mut tpl_ctx: Context = HashMap::new();
+            let mut variables: HashMap<String, Value> = HashMap::new();
 
             for (k, v) in ctx {
                 if let Some(s) = v.as_str() {
-                    tpl_ctx.insert(k.clone(), Value::String(s.to_string()));
+                    variables.insert(k.clone(), Value::String(s.to_string()));
                 }
             }
 
             if let Some(child_rules) = children {
                 for c in child_rules {
                     let v = extract_json_field(ctx, c)?;
+                    variables.insert(c.name.clone(), v);
+                }
+            }
+
+            let array_len = variables
+                .values()
+                .filter_map(|v| v.as_array().map(|a| a.len()))
+                .max();
+
+            if let Some(len) = array_len {
+                let mut results = Vec::new();
+                for i in 0..len {
+                    let mut current_vars = HashMap::new();
+                    for (k, v) in &variables {
+                        let val_str = match v {
+                            Value::Array(arr) => arr
+                                .get(i)
+                                .and_then(|x| x.as_str().map(|s| s.to_string()))
+                                .unwrap_or_else(|| {
+                                    arr.get(i).map(|x| x.to_string()).unwrap_or_default()
+                                }),
+                            Value::String(s) => s.clone(),
+                            Value::Number(n) => n.to_string(),
+                            Value::Bool(b) => b.to_string(),
+                            Value::Null => String::new(),
+                            other => other.to_string(),
+                        };
+                        current_vars.insert(k.clone(), val_str);
+                    }
+
+                    let mut result = template.clone();
+                    for (k, v) in current_vars {
+                        result = result.replace(&format!("{{{}}}", k), &v);
+                    }
+                    results.push(Value::String(result));
+                }
+                Ok(Value::Array(results))
+            } else {
+                let mut result = template.clone();
+                for (k, v) in variables {
                     let s = match v {
                         Value::String(s) => s,
                         Value::Number(n) => n.to_string(),
@@ -236,12 +276,10 @@ fn extract_json_field(ctx: &Context, field: &FieldRule) -> Result<Value> {
                         Value::Null => String::new(),
                         other => other.to_string(),
                     };
-                    tpl_ctx.insert(c.name.clone(), Value::String(s));
+                    result = result.replace(&format!("{{{}}}", k), &s);
                 }
+                Ok(Value::String(result))
             }
-
-            let out = crate::scrap::api::resolve_template(template, &tpl_ctx);
-            Ok(Value::String(out))
         }
         ExtractRule::Css {
             selector,
@@ -327,4 +365,81 @@ fn extract_attr(el: &ElementRef, attrs: &[String]) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn scrap_api_template_json_multiple_true() {
+        let step1_json = json!({
+            "baseUrl": "https://testing.mangadex.org",
+            "chapter": {
+                "hash": "hash123",
+                "data": ["a.png", "b.png"]
+            }
+        });
+
+        let mut ctx: Context = HashMap::new();
+        ctx.insert("step1".into(), step1_json);
+
+        let url_rule = FieldRule {
+            name: "url".into(),
+            multiple: false,
+            kind: ExtractRule::Json {
+                path: "$.baseUrl".into(),
+                from: Some("step1".into()),
+                children: None,
+                trim: false,
+                regex: None,
+            },
+        };
+
+        let hash_rule = FieldRule {
+            name: "hash".into(),
+            multiple: false,
+            kind: ExtractRule::Json {
+                path: "$.chapter.hash".into(),
+                from: Some("step1".into()),
+                children: None,
+                trim: false,
+                regex: None,
+            },
+        };
+
+        let file_rule = FieldRule {
+            name: "file".into(),
+            multiple: true,
+            kind: ExtractRule::Json {
+                path: "$.chapter.data[*]".into(),
+                from: Some("step1".into()),
+                children: None,
+                trim: false,
+                regex: None,
+            },
+        };
+
+        let pages_rule = FieldRule {
+            name: "pages".into(),
+            multiple: true,
+            kind: ExtractRule::Template {
+                template: "{url}/data/{hash}/{file}".into(),
+                children: Some(vec![url_rule, hash_rule, file_rule]),
+            },
+        };
+
+        let value = extract_json_field(&ctx, &pages_rule).unwrap();
+        let arr = value.as_array().expect("pages should be array");
+        assert_eq!(arr.len(), 2);
+        assert_eq!(
+            arr[0].as_str().unwrap(),
+            "https://testing.mangadex.org/data/hash123/a.png"
+        );
+        assert_eq!(
+            arr[1].as_str().unwrap(),
+            "https://testing.mangadex.org/data/hash123/b.png"
+        );
+    }
 }

@@ -1,3 +1,4 @@
+mod db;
 mod download;
 mod error;
 mod scrap;
@@ -8,6 +9,10 @@ use crate::download::downloader::{Downloader, DownloaderConfig};
 use crate::error::command::CommandError;
 use crate::scrap::rules::SiteRule;
 use crate::utils::set_log_enabled;
+use db::{connection::Db, rpc::handle, schema};
+use serde_json::Value;
+use std::fs;
+use tauri::Manager;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
@@ -19,6 +24,11 @@ fn greet(name: &str) -> String {
 #[tauri::command]
 fn set_logging(enabled: bool) {
     set_log_enabled(enabled);
+}
+
+#[tauri::command]
+fn rpc(app: tauri::AppHandle, action: String, payload: Value) -> Result<Value, CommandError> {
+    handle(&app, &action, payload).map_err(CommandError::from)
 }
 
 #[tauri::command]
@@ -57,8 +67,20 @@ async fn download_chapter(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let db_dir = app.path().app_data_dir().unwrap();
+            fs::create_dir_all(&db_dir).unwrap();
+
+            let db_path = db_dir.join("app.db");
+            let db = Db::new(db_path.to_str().unwrap()).unwrap();
+            schema::init(&db).unwrap();
+
+            app.manage(db);
+            Ok(())
+        })
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            rpc,
             greet,
             set_logging,
             scrap_by_rules,

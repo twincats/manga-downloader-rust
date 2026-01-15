@@ -12,6 +12,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-opener": "^2",
+    "@vueuse/core": "^14.1.0",
     "monaco-editor": "^0.55.1",
     "vue": "^3.5.13",
     "vue-router": "4"
@@ -22,6 +23,7 @@
     "@vitejs/plugin-vue": "^5.2.1",
     "naive-ui": "^2.43.2",
     "typescript": "~5.6.2",
+    "unocss": "^66.6.0",
     "unplugin-auto-import": "^20.3.0",
     "unplugin-vue-components": "^30.0.0",
     "vfonts": "^0.0.3",

@@ -11,6 +11,15 @@ pub enum ChapterError {
 }
 
 #[derive(Debug, Error)]
+pub enum RpcError {
+    #[error("unknown action: {0}")]
+    UnknownAction(String),
+
+    #[error("invalid payload: {0}")]
+    InvalidPayload(String),
+}
+
+#[derive(Debug, Error)]
 #[allow(dead_code)]
 pub enum DownloadError {
     #[error("request failed: {0}")]

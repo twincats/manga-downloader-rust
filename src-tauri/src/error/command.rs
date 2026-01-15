@@ -1,4 +1,4 @@
-use crate::error::domain::ChapterError;
+use crate::error::domain::{ChapterError, RpcError};
 use serde::Serialize;
 use tracing::error;
 
@@ -14,16 +14,21 @@ pub enum CommandError {
 
 impl From<anyhow::Error> for CommandError {
     fn from(err: anyhow::Error) -> Self {
-        // logging detail (tidak bocor ke frontend)
         error!(error = ?err, "command failed");
 
-        // mapping terkontrol
         if let Some(e) = err.downcast_ref::<ChapterError>() {
             match e {
                 ChapterError::NotFound => CommandError::VALIDATION("Chapter not found".into()),
                 ChapterError::InvalidFormat => {
                     CommandError::VALIDATION("Invalid chapter format".into())
                 }
+            }
+        } else if let Some(e) = err.downcast_ref::<RpcError>() {
+            match e {
+                RpcError::UnknownAction(_) => {
+                    CommandError::INTERNAL("Unknown RPC action".into())
+                }
+                RpcError::InvalidPayload(msg) => CommandError::VALIDATION(msg.clone()),
             }
         } else if err.is::<std::io::Error>() {
             CommandError::IO("File system error".into())
