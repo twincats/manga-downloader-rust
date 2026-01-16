@@ -146,6 +146,13 @@
           "items": { "type": "string" }
         },
 
+        "filter": { "type": "string" },
+        "filter_mode": {
+          "type": "string",
+          "enum": ["has", "not"],
+          "default": "has"
+        },
+
         "path": { "type": "string" },
 
         "multiple": { "type": "boolean", "default": false },

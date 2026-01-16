@@ -78,6 +78,13 @@ pub struct FieldRule {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CssFilterMode {
+    Has,
+    Not,
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(tag = "type")]
 pub enum ExtractRule {
     #[serde(rename = "css")]
@@ -94,6 +101,10 @@ pub enum ExtractRule {
         trim: bool,
         #[serde(default, deserialize_with = "deserialize_regex")]
         regex: Option<Regex>,
+        #[serde(default)]
+        filter: Option<String>,
+        #[serde(default)]
+        filter_mode: Option<CssFilterMode>,
     },
     #[serde(rename = "json")]
     Json {

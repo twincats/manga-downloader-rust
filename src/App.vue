@@ -46,40 +46,46 @@ function handleMenuSelect(key: string) {
   <div>
     <n-config-provider :theme="darkTheme">
       <n-global-style />
-      <n-layout style="height: 100vh">
-        <n-layout-header bordered>
-          <n-menu
-            mode="horizontal"
-            v-model:value="currentKey"
-            :options="options"
-            @update:value="handleMenuSelect"
-          />
-        </n-layout-header>
-        <n-layout position="absolute" style="top: 44px; bottom: 32px" has-sider>
-          <n-layout-sider
-            content-style="padding: 24px;"
-            collapse-mode="width"
-            :collapsed-width="0"
-            :width="140"
-            :native-scrollbar="false"
-            v-model:collapsed="sidebarCollapsed"
-            show-trigger="arrow-circle"
+      <n-message-provider>
+        <n-layout style="height: 100vh">
+          <n-layout-header bordered>
+            <n-menu
+              mode="horizontal"
+              v-model:value="currentKey"
+              :options="options"
+              @update:value="handleMenuSelect"
+            />
+          </n-layout-header>
+          <n-layout
+            position="absolute"
+            style="top: 44px; bottom: 32px"
+            has-sider
+          >
+            <n-layout-sider
+              content-style="padding: 24px;"
+              collapse-mode="width"
+              :collapsed-width="0"
+              :width="140"
+              :native-scrollbar="false"
+              v-model:collapsed="sidebarCollapsed"
+              show-trigger="arrow-circle"
+              bordered
+            >
+              <div>SLIDER</div>
+            </n-layout-sider>
+            <n-layout content-style="padding: 24px;" :native-scrollbar="false">
+              <router-view></router-view>
+            </n-layout>
+          </n-layout>
+          <n-layout-footer
+            position="absolute"
+            style="height: 32px; padding: 5px 24px"
             bordered
           >
-            <div>SLIDER</div>
-          </n-layout-sider>
-          <n-layout content-style="padding: 24px;" :native-scrollbar="false">
-            <router-view></router-view>
-          </n-layout>
+            Footer
+          </n-layout-footer>
         </n-layout>
-        <n-layout-footer
-          position="absolute"
-          style="height: 32px; padding: 5px 24px"
-          bordered
-        >
-          Footer
-        </n-layout-footer>
-      </n-layout>
+      </n-message-provider>
     </n-config-provider>
   </div>
 </template>

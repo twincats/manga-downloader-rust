@@ -13,6 +13,16 @@
       >
         Go
       </n-button>
+      <n-button
+        @click="downloadAllSelected"
+        type="primary"
+        secondary
+        :disabled="checkedRowKeysRef.length === 0"
+      >
+        <template #icon>
+          <n-icon><DownloadIcon /></n-icon>
+        </template>
+      </n-button>
     </div>
     <div class="bg-dark-400 rounded-md p-2 my-2">
       <div class="text-sm font-medium">Select site rule:</div>
@@ -31,7 +41,7 @@
     </div>
     <div class="bg-dark-400 rounded-md p-2 my-2">
       manga : {{ mangaData?.title }}<br />
-      {{ checkedRowKeysRef }}
+      {{ checkedRowKeysRef }} <br />
     </div>
     <div>
       <n-data-table
@@ -55,25 +65,13 @@ import { invoke } from '@tauri-apps/api/core'
 import type { SiteUpsert, MangaData, ChapterData } from '../type/scrape'
 import type { DataTableColumns, DataTableRowKey } from 'naive-ui'
 import { NButton } from 'naive-ui'
+import { Download as DownloadIcon } from '@vicons/ionicons5'
+import { getDownloadDir } from '../helper'
 
 const downloadUrl = ref('')
 const downloadError = ref('')
 const activeSiteRule = ref('')
-
-// const download = async () => {
-//   try {
-//     const result = await invoke('rpc', {
-//       action: 'download',
-//       payload: {
-//         url: downloadUrl.value,
-//       },
-//     })
-//     console.log('Download result', result)
-//   } catch (error) {
-//     console.error(error)
-//     downloadError.value = `Error: ${JSON.stringify(error)}`
-//   }
-// }
+const message = useMessage()
 
 const listScrapRules = ref<SiteUpsert[]>([])
 const scrapError = ref('')
@@ -102,12 +100,14 @@ const mangaData = ref<MangaData | null>(null)
 const scrape = async (url: string, site_key: string) => {
   if (!url) {
     scrapError.value = `Error: URL is empty`
+    message.error(scrapError.value)
     return
   }
   try {
     const rule = getScrapRule(site_key)
     if (!rule) {
       scrapError.value = `Error: Site rule not found for ${site_key}`
+      message.error(scrapError.value)
       return
     }
     const mangaDataResult: string = await invoke('scrap_by_rules', {
@@ -188,11 +188,6 @@ const columns = createColumns({
   async downloadChapter(rowData: ChapterData) {
     console.info(`chapter = ${rowData.chapter}`)
     try {
-      //   const result = await invoke('rpc', {
-      //     action: 'download_chapter',
-      //     payload: rowData,
-      //   })
-      //   console.log('Download result', result)
       const rule = getScrapRule(activeSiteRule.value)
 
       if (!rule) {
@@ -203,13 +198,64 @@ const columns = createColumns({
         id: rowData.chapter_id,
         siteRule: JSON.parse(rule.chapter_rule_json),
       })
-      console.log('Chapter result', JSON.parse(chapterResult).pages)
+      //   console.log('Chapter result', JSON.parse(chapterResult).pages)
+
+      const localPath = await getDownloadDir(
+        mangaData.value?.title || '',
+        rowData.chapter || '000'
+      )
+
+      const downloadResult: string = await invoke('download_chapter', {
+        localPath: localPath,
+        pages: JSON.parse(chapterResult).pages,
+      })
+      message.success(downloadResult)
     } catch (error) {
       console.error(error)
       downloadError.value = `Error: ${JSON.stringify(error)}`
+      message.error(downloadError.value)
     }
   },
 })
+
+const downloadAllSelected = async () => {
+  if (checkedRowKeysRef.value.length === 0) {
+    message.error('Please select at least one chapter')
+    return
+  }
+  const rule = getScrapRule(activeSiteRule.value)
+  if (!rule) {
+    downloadError.value = `Error: Site rule not found for ${activeSiteRule.value}`
+    return
+  }
+  try {
+    for (const rowKey of checkedRowKeysRef.value) {
+      const chapterResult: string = await invoke('scrap_by_rules', {
+        id: rowKey.toString(),
+        siteRule: JSON.parse(rule.chapter_rule_json),
+      })
+      // find chapter name by chapter_id
+      const row = findChapterByChapterId(rowKey.toString())
+      const localPath = await getDownloadDir(
+        mangaData.value?.title || '',
+        row?.chapter || '000'
+      )
+      const downloadResult: string = await invoke('download_chapter', {
+        localPath: localPath,
+        pages: JSON.parse(chapterResult).pages,
+      })
+      message.success(downloadResult)
+    }
+  } catch (error) {
+    console.error(error)
+    downloadError.value = `Error: ${JSON.stringify(error)}`
+    message.error(downloadError.value)
+  }
+}
+
+const findChapterByChapterId = (chapterId: string) => {
+  return chapter.value.find(chap => chap.chapter_id === chapterId)
+}
 onMounted(() => {
   getListScrapRules()
 })

@@ -10,7 +10,7 @@ export interface SiteUpsert {
 export interface MangaData {
   id: string
   title: string
-  cover_url: string
+  cover: string
   chapters: ChapterData[]
 }
 

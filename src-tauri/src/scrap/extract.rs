@@ -1,6 +1,6 @@
 use crate::scrap::{
     api::Context,
-    rules::{ExtractRule, FieldRule},
+    rules::{CssFilterMode, ExtractRule, FieldRule},
 };
 use anyhow::{anyhow, Result};
 use jsonpath_rust::JsonPath;
@@ -28,18 +28,36 @@ fn extract_html_field(scope: ElementRef, field: &FieldRule) -> Result<Value> {
         ExtractRule::Css {
             selector,
             attr,
+            filter,
+            filter_mode,
             trim,
             regex,
             children,
             ..
         } => {
-            let elements: Vec<ElementRef> = if let Some(s) = selector {
+            let mut elements: Vec<ElementRef> = if let Some(s) = selector {
                 let sel =
                     Selector::parse(s).map_err(|e| anyhow!("Invalid selector {}: {:?}", s, e))?;
                 scope.select(&sel).collect()
             } else {
                 vec![scope]
             };
+
+            if let Some(fsel) = filter {
+                let fsel_parsed = Selector::parse(fsel)
+                    .map_err(|e| anyhow!("Invalid filter selector {}: {:?}", fsel, e))?;
+                let mode = filter_mode.as_ref().unwrap_or(&CssFilterMode::Has);
+                elements = elements
+                    .into_iter()
+                    .filter(|el| {
+                        let has = el.select(&fsel_parsed).next().is_some();
+                        match mode {
+                            CssFilterMode::Has => has,
+                            CssFilterMode::Not => !has,
+                        }
+                    })
+                    .collect();
+            }
 
             let mut out = Vec::new();
 
@@ -284,6 +302,8 @@ fn extract_json_field(ctx: &Context, field: &FieldRule) -> Result<Value> {
         ExtractRule::Css {
             selector,
             attr,
+            filter,
+            filter_mode,
             trim,
             regex,
             children,
@@ -303,13 +323,29 @@ fn extract_json_field(ctx: &Context, field: &FieldRule) -> Result<Value> {
             // Or simpler: just duplicate the logic slightly since we have the doc root.
 
             let scope = doc.root_element();
-            let elements: Vec<ElementRef> = if let Some(s) = selector {
+            let mut elements: Vec<ElementRef> = if let Some(s) = selector {
                 let sel =
                     Selector::parse(s).map_err(|e| anyhow!("Invalid selector {}: {:?}", s, e))?;
                 scope.select(&sel).collect()
             } else {
                 vec![scope]
             };
+
+            if let Some(fsel) = filter {
+                let fsel_parsed = Selector::parse(fsel)
+                    .map_err(|e| anyhow!("Invalid filter selector {}: {:?}", fsel, e))?;
+                let mode = filter_mode.as_ref().unwrap_or(&CssFilterMode::Has);
+                elements = elements
+                    .into_iter()
+                    .filter(|el| {
+                        let has = el.select(&fsel_parsed).next().is_some();
+                        match mode {
+                            CssFilterMode::Has => has,
+                            CssFilterMode::Not => !has,
+                        }
+                    })
+                    .collect();
+            }
 
             let mut out = Vec::new();
 
