@@ -11,6 +11,9 @@
           Download
         </n-button>
         <n-button type="primary" @click="saveScrapRules"> Save Rules </n-button>
+        <n-button type="primary" @click="getListScrapRules">
+          Load Rules
+        </n-button>
       </div>
     </div>
 
@@ -23,7 +26,7 @@
         overflow: auto;
       "
     >
-      {{ scrapError }} {{ downloadError }}
+      {{ scrapError }} {{ downloadError }} {{ listScrapRules }}
     </div>
     <div class="grid grid-cols-10 mt-2">
       <div class="col-span-9 grid grid-cols-6 gap-2">
@@ -274,6 +277,21 @@ async function saveScrapRules() {
   try {
     await invoke('rpc', { action: 'site.upsert', payload: site_upsert })
     console.log('Scrap rules saved', site_upsert)
+  } catch (error) {
+    console.error(error)
+    scrapError.value = `Error: ${JSON.stringify(error)}`
+  }
+}
+
+const listScrapRules = ref<SiteUpsert[]>([])
+async function getListScrapRules() {
+  try {
+    const list = (await invoke('rpc', {
+      action: 'site.list',
+      payload: {},
+    })) as SiteUpsert[]
+    console.log('Scrap rules list', list)
+    listScrapRules.value = list
   } catch (error) {
     console.error(error)
     scrapError.value = `Error: ${JSON.stringify(error)}`

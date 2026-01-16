@@ -32,6 +32,15 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/download',
+    name: 'download',
+    component: () => import('../views/Download.vue'),
+    meta: {
+      title: 'Download',
+      requiresAuth: true,
+    },
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('../views/NotFoundView.vue'),

@@ -3,7 +3,7 @@ import type { Component } from 'vue'
 import { h, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { darkTheme, NIcon } from 'naive-ui'
-import { Home, Settings } from '@vicons/ionicons5'
+import { Home, Settings, Download } from '@vicons/ionicons5'
 
 function renderIcon(icon: Component) {
   return () => h(NIcon, null, { default: () => h(icon) })
@@ -16,6 +16,11 @@ const options = [
     label: 'Home',
     key: 'home',
     icon: renderIcon(Home),
+  },
+  {
+    label: 'Download',
+    key: 'download',
+    icon: renderIcon(Download),
   },
   {
     label: 'Settings',
@@ -31,6 +36,8 @@ function handleMenuSelect(key: string) {
     router.push('/')
   } else if (key === 'settings') {
     router.push('/settings')
+  } else if (key === 'download') {
+    router.push('/download')
   }
 }
 </script>
