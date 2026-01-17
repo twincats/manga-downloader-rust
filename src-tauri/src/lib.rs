@@ -12,7 +12,7 @@ use crate::utils::set_log_enabled;
 use db::{connection::Db, rpc::handle, schema};
 use serde_json::Value;
 use std::fs;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
@@ -45,6 +45,7 @@ async fn scrap_by_rules(id: String, site_rule: SiteRule) -> anyhow::Result<Strin
 
 #[tauri::command]
 async fn download_chapter(
+    app: tauri::AppHandle,
     local_path: String,
     pages: Vec<String>,
 ) -> anyhow::Result<String, CommandError> {
@@ -58,6 +59,7 @@ async fn download_chapter(
     downloader
         .download_all(items, |progress| {
             println!("progress: {:?}", progress);
+            app.emit("download_progress", progress).unwrap();
         })
         .await
         .map_err(CommandError::from)?;

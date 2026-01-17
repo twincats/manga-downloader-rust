@@ -16,7 +16,8 @@
         "width": 1200,
         "height": 700,
         "theme": "Dark",
-        "backgroundColor": "#121212"
+        "backgroundColor": "#121212",
+        "center": true
       }
     ],
     "security": {

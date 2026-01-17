@@ -4,6 +4,7 @@ use std::time::Duration;
 use anyhow::Result;
 use futures::{stream, StreamExt};
 use reqwest::{header, Client};
+use serde::Serialize;
 use tokio::{fs::File, io::AsyncWriteExt};
 
 /// =======================
@@ -25,7 +26,8 @@ pub struct DownloadItem {
     pub output_stem: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 #[allow(dead_code)]
 pub struct DownloadProgress {
     pub finished: usize,

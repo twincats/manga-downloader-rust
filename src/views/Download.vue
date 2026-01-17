@@ -41,7 +41,6 @@
     </div>
     <div class="bg-dark-400 rounded-md p-2 my-2">
       manga : {{ mangaData?.title }}<br />
-      {{ checkedRowKeysRef }} <br />
     </div>
     <div>
       <n-data-table
@@ -56,16 +55,61 @@
         @update:checked-row-keys="handleCheck"
       />
     </div>
+    <!-- modal data -->
+    <n-modal v-model:show="modalVisible" :mask-closable="false">
+      <n-card
+        style="width: 600px"
+        title="Download Progress"
+        :bordered="false"
+        size="huge"
+        role="dialog"
+        aria-modal="true"
+      >
+        <template #header-extra>
+          <n-button circle tertiary size="tiny" @click="modalVisible = false">
+            <template #icon>
+              <n-icon><CloseIcon /></n-icon>
+            </template>
+          </n-button>
+        </template>
+        <div class="w-full text-center">
+          <div class="mb-2" v-if="checkedRowKeysRef.length > 0">
+            Manga Chapter
+            <n-progress
+              type="line"
+              :percentage="progress.chapterPercentage"
+              indicator-placement="inside"
+              processing
+              :border-radius="4"
+            />
+            {{ progress.indexChapter }} / {{ progress.totalChapter }}
+          </div>
+          <div>
+            Chapter Pages
+            <n-progress
+              type="line"
+              status="success"
+              :percentage="progress.downloadPercentage"
+              indicator-placement="inside"
+              processing
+              :border-radius="4"
+            />
+            {{ progress.indexPage }} / {{ progress.totalPages }}
+          </div>
+        </div>
+      </n-card>
+    </n-modal>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import type { SiteUpsert, MangaData, ChapterData } from '../type/scrape'
 import type { DataTableColumns, DataTableRowKey } from 'naive-ui'
 import { NButton } from 'naive-ui'
-import { Download as DownloadIcon } from '@vicons/ionicons5'
+import { Download as DownloadIcon, Close as CloseIcon } from '@vicons/ionicons5'
 import { getDownloadDir } from '../helper'
 
 const downloadUrl = ref('')
@@ -187,36 +231,44 @@ function createColumns({
 const columns = createColumns({
   async downloadChapter(rowData: ChapterData) {
     console.info(`chapter = ${rowData.chapter}`)
-    try {
-      const rule = getScrapRule(activeSiteRule.value)
-
-      if (!rule) {
-        downloadError.value = `Error: Site rule not found for ${activeSiteRule.value}`
-        return
-      }
-      const chapterResult: string = await invoke('scrap_by_rules', {
-        id: rowData.chapter_id,
-        siteRule: JSON.parse(rule.chapter_rule_json),
-      })
-      //   console.log('Chapter result', JSON.parse(chapterResult).pages)
-
-      const localPath = await getDownloadDir(
-        mangaData.value?.title || '',
-        rowData.chapter || '000'
-      )
-
-      const downloadResult: string = await invoke('download_chapter', {
-        localPath: localPath,
-        pages: JSON.parse(chapterResult).pages,
-      })
-      message.success(downloadResult)
-    } catch (error) {
-      console.error(error)
-      downloadError.value = `Error: ${JSON.stringify(error)}`
-      message.error(downloadError.value)
-    }
+    downloadOneChapter(rowData.chapter_id)
   },
 })
+
+const downloadOneChapter = async (id: string) => {
+  try {
+    const rule = getScrapRule(activeSiteRule.value)
+
+    if (!rule) {
+      downloadError.value = `Error: Site rule not found for ${activeSiteRule.value}`
+      return
+    }
+    // display progress dialog
+    modalVisible.value = true
+    const chapterResult: string = await invoke('scrap_by_rules', {
+      id: id,
+      siteRule: JSON.parse(rule.chapter_rule_json),
+    })
+    //   console.log('Chapter result', JSON.parse(chapterResult).pages)
+    const row = findChapterByChapterId(id)
+    const localPath = await getDownloadDir(
+      mangaData.value?.title || '',
+      row?.chapter || '000'
+    )
+
+    const downloadResult: string = await invoke('download_chapter', {
+      localPath: localPath,
+      pages: JSON.parse(chapterResult).pages,
+    })
+    message.success(downloadResult)
+  } catch (error) {
+    console.error(error)
+    downloadError.value = `Error: ${JSON.stringify(error)}`
+    message.error(downloadError.value)
+    // hide progress dialog
+    modalVisible.value = false
+  }
+}
 
 const downloadAllSelected = async () => {
   if (checkedRowKeysRef.value.length === 0) {
@@ -229,6 +281,10 @@ const downloadAllSelected = async () => {
     return
   }
   try {
+    // display progress dialog
+    modalVisible.value = true
+    progress.indexChapter = 0
+    progress.totalChapter = checkedRowKeysRef.value.length
     for (const rowKey of checkedRowKeysRef.value) {
       const chapterResult: string = await invoke('scrap_by_rules', {
         id: rowKey.toString(),
@@ -244,18 +300,51 @@ const downloadAllSelected = async () => {
         localPath: localPath,
         pages: JSON.parse(chapterResult).pages,
       })
-      message.success(downloadResult)
+      message.success(downloadResult + ` Chapter ${row?.chapter || '000'}`)
+      progress.indexChapter++
+      progress.chapterPercentage = Math.round(
+        (progress.indexChapter / progress.totalChapter) * 100
+      )
     }
   } catch (error) {
     console.error(error)
     downloadError.value = `Error: ${JSON.stringify(error)}`
     message.error(downloadError.value)
+    // hide progress dialog
+    modalVisible.value = false
   }
 }
 
 const findChapterByChapterId = (chapterId: string) => {
   return chapter.value.find(chap => chap.chapter_id === chapterId)
 }
+
+interface DownloadProgress {
+  finished: number
+  total: number
+}
+
+//download progress
+const modalVisible = ref(false)
+const progress = reactive({
+  downloadPercentage: 0,
+  chapterPercentage: 0,
+  indexPage: 0,
+  totalPages: 0,
+  indexChapter: 0,
+  totalChapter: 0,
+})
+
+/// listen emmit
+listen<DownloadProgress>('download_progress', e => {
+  console.log(e.payload)
+  progress.downloadPercentage = Math.round(
+    (e.payload.finished / e.payload.total) * 100
+  )
+  progress.indexPage = e.payload.finished
+  progress.totalPages = e.payload.total
+})
+
 onMounted(() => {
   getListScrapRules()
 })
